@@ -5,9 +5,9 @@
  */
 import assert from "node:assert/strict";
 
-import { applyButton } from "../demo/handler.js";
+import { applyButton, isStalePanel, openPanel, panelOwner } from "../demo/handler.js";
 import { gameFor, resetGames, pruneGames, IDLE_MS } from "../demo/store.js";
-import { PAD_IDS, renderPanel, STARTING_VITALS } from "../demo/view.js";
+import { fieldEmbed, PAD_IDS, renderPanel, STARTING_VITALS, statusNote } from "../demo/view.js";
 import {
   camera,
   createGame,
@@ -33,16 +33,29 @@ import fs from "node:fs";
 import path from "node:path";
 
 const results = [];
-const test = (name, fn) => {
-  try {
-    fn();
-    results.push([true, name]);
-    console.log(`  ✅ ${name}`);
-  } catch (error) {
-    results.push([false, name]);
-    console.log(`  ❌ ${name}\n     ${error.message}`);
+
+// Tests are queued, then run in order so an async one (the panel-id test)
+// finishes before the summary instead of after it.
+const plan = [];
+const section = (title) => plan.push({ header: title });
+const test = (name, fn) => plan.push({ name, fn });
+
+async function run() {
+  for (const step of plan) {
+    if (step.header) {
+      console.log(`\n${step.header}`);
+      continue;
+    }
+    try {
+      await step.fn();
+      results.push([true, step.name]);
+      console.log(`  ✅ ${step.name}`);
+    } catch (error) {
+      results.push([false, step.name]);
+      console.log(`  ❌ ${step.name}\n     ${error.message}`);
+    }
   }
-};
+}
 
 const fresh = () => createGame({ userId: "u1", name: "Hamzalopode#7830" });
 
@@ -59,7 +72,7 @@ const json = (frame) => ({
   components: frame.components.map((row) => row.toJSON().components),
 });
 
-console.log("\nemojis");
+section("emojis");
 test("the demo emojis are registered and their PNGs exist", () => {
   const names = Object.keys(EMOJI_GROUPS.demo);
   assert.deepEqual(names, [
@@ -144,7 +157,7 @@ test("the field mixes two grass tiles deterministically", () => {
   assert.equal(grassAt(3, 5), grassAt(3, 5), "the speckle must not be random");
 });
 
-console.log("\npanel");
+section("panel");
 test("two panels: vitals, then the field", () => {
   const { embeds } = json(renderPanel(fresh()));
   assert.equal(embeds.length, 2);
@@ -185,7 +198,7 @@ test("the field is a 16 x 7 window with the sprite on it", () => {
   assert.equal(spriteCells, 1, "exactly one sprite");
 });
 
-console.log("\npad");
+section("pad");
 test("the pad is the original 4 x 4", () => {
   const rows = json(renderPanel(fresh())).components;
   assert.deepEqual(
@@ -211,7 +224,7 @@ test("every pad id is handled", () => {
   }
 });
 
-console.log("\nmovement");
+section("movement");
 test("3 walks east, 6 walks west, the blank cell walks north", () => {
   let game = clearField(fresh());
   applyButton(game, "demo_move_3");
@@ -312,7 +325,7 @@ test("the sprite moves on the field, the field scrolls", () => {
   assert.notDeepEqual(before, after, "the screen did not change");
 });
 
-console.log("\nworld");
+section("world");
 test("the field is grown from a seed and is stable", () => {
   const a = generateWorld(7);
   const b = generateWorld(7);
@@ -345,7 +358,7 @@ test("the spawn square and its ring are always walkable", () => {
   }
 });
 
-console.log("\ncombat");
+section("combat");
 test("trees and boulders stop you", () => {
   const game = clearField(fresh());
   game.terrain[game.y][game.x + 1] = TILE.tree;
@@ -450,7 +463,86 @@ test("the field shows scenery and monsters", () => {
   assert.ok(flat.includes("p"), "no sprite drawn");
 });
 
-console.log("\nstate");
+section("feedback");
+test("a press that changes nothing still says something in the footer", () => {
+  const game = clearField(fresh());
+
+  // Blocked: walking into scenery.
+  game.terrain[game.y][game.x + 1] = TILE.tree;
+  const blocked = applyButton(game, "demo_move_3");
+  assert.equal(statusNote(blocked), "blocked");
+
+  // Blocked: the edge of the field.
+  game.x = 23;
+  assert.equal(statusNote(applyButton(game, "demo_move_3")), "blocked");
+
+  // Nothing left to undo.
+  game.history = [];
+  assert.equal(statusNote(applyButton(game, "demo_undo")), "nothing to undo");
+
+  // A blank cell and the name plate stay quiet.
+  assert.equal(statusNote(applyButton(game, "demo_none_b")), "");
+  assert.equal(statusNote(applyButton(game, "demo_tag")), "");
+
+  // Walking normally stays quiet too: the sprite move is the feedback.
+  const game2 = clearField(fresh());
+  assert.equal(statusNote(applyButton(game2, "demo_move_3")), "");
+});
+
+test("the footer notes the fight", () => {
+  const game = clearField(fresh());
+  game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp + 1 });
+
+  const bitten = applyButton(game, "demo_move_3");
+  assert.equal(bitten.killed, false);
+  assert.equal(statusNote(bitten), `bitten, -${MONSTER.damage} HP`);
+
+  game.monsters.set(`${game.x + 1},${game.y}`, { hp: 1 });
+  assert.equal(statusNote(applyButton(game, "demo_move_3")), "gnoll slain, -1 HP");
+
+  game.hp = 1;
+  game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp });
+  assert.equal(statusNote(applyButton(game, "demo_move_3")), "you fell, back at the start");
+});
+
+test("a quiet footer is exactly the gif's coordinate line", () => {
+  const game = clearField(fresh());
+  const plain = fieldEmbed(game).data.footer.text;
+  assert.equal(plain, `x: ${game.x}, y: ${game.y}, area: ${game.area}`);
+
+  const pressed = fieldEmbed(game, undefined, statusNote({ blocked: true })).data.footer.text;
+  assert.equal(pressed, `${plain} · blocked`);
+});
+
+test("an old panel cannot move the live game", async () => {
+  resetGames();
+  const player = { user: { id: "p1", tag: "Hamzalopode#7830" }, client: null };
+  const target = { reply: async () => ({ id: "msg-2" }) };
+
+  await openPanel(player, target);
+  assert.equal(gameFor({ userId: "p1", name: "Hamzalopode#7830" }).panelId, "msg-2");
+
+  const game = gameFor({ userId: "p1", name: "Hamzalopode#7830" });
+  assert.equal(isStalePanel(game, "msg-2"), false, "the live panel must still work");
+  assert.equal(isStalePanel(game, "msg-1"), true, "an older message must be refused");
+  assert.equal(isStalePanel(game, undefined), false, "no message id, no refusal");
+  assert.equal(isStalePanel({}, "msg-1"), false, "a game that never opened a panel");
+});
+
+test("the panel knows whose field it is", () => {
+  const game = fresh();
+  const message = json(renderPanel(game));
+  assert.equal(panelOwner(message), game.name);
+
+  // The same thing as discord.js hands it over (a Collection of buttons).
+  const djs = { components: [{}, {}, {}, { components: [{ customId: "demo_undo" }, { data: { custom_id: "demo_tag", label: "Nobody#0000" } }] }] };
+  assert.equal(panelOwner(djs), "Nobody#0000");
+
+  assert.equal(panelOwner(undefined), null, "a message with no components");
+  assert.equal(panelOwner({ components: [] }), null, "a message with no rows");
+});
+
+section("state");
 test("each player gets their own game", () => {
   resetGames();
   const a = gameFor({ userId: "a", name: "A#0001" });
@@ -468,6 +560,8 @@ test("idle games are pruned", () => {
   assert.equal(pruneGames(), 1);
   assert.equal(gameFor({ userId: "old", name: "Old#0001" }).x, SPAWN.x);
 });
+
+await run();
 
 const failed = results.filter(([ok]) => !ok).length;
 console.log("\n---------------------------------------------");

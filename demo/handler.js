@@ -5,7 +5,7 @@
  * Discord client; `handleInteraction` is the thin adapter that one actually
  * uses.
  */
-import { renderPanel } from "./view.js";
+import { renderPanel, statusNote } from "./view.js";
 import { gameFor, resetGame } from "./store.js";
 import { fieldGlyphs, move, undo } from "./world.js";
 
@@ -15,7 +15,7 @@ const NOOP_PREFIX = "demo_none_";
 /**
  * @param {object} game
  * @param {string} customId
- * @returns {{moved: boolean, blocked: boolean}}
+ * @returns {object} the move/undo result, empty for the blank cells
  */
 export function applyButton(game, customId) {
   if (customId.startsWith(MOVE_PREFIX)) {
@@ -24,28 +24,72 @@ export function applyButton(game, customId) {
   if (customId === "demo_undo") {
     return undo(game);
   }
-  if (customId.startsWith(NOOP_PREFIX) || customId === "demo_tag") {
-    // Blank cells and the name plate: nothing to do, just redraw.
-    return { moved: false, blocked: false };
-  }
+  // Blank cells and the name plate: nothing to do, and nothing to report.
   return { moved: false, blocked: false };
 }
 
 
 
 /**
+ * True when the pressed panel is not the player's current one — an older
+ * `/demo` message that would otherwise move the game behind the live panel's
+ * back and leave the two disagreeing.
+ *
+ * @param {object} game
+ * @param {string|undefined} messageId
+ */
+export function isStalePanel(game, messageId) {
+  return Boolean(game.panelId && messageId && game.panelId !== messageId);
+}
+
+/**
+ * Whose field this message is, read back from the pad's name plate — the only
+ * place the panel carries a name. Works on both a raw API message payload and
+ * a discord.js one, and answers null when the plate cannot be found.
+ *
+ * @param {object} [message]
+ * @returns {string|null}
+ */
+export function panelOwner(message) {
+  const rows = message?.components ?? [];
+  const last = rows[rows.length - 1];
+  const cells = Array.isArray(last) ? last : (last?.components ?? []);
+  for (const cell of cells) {
+    const customId = cell.customId ?? cell.data?.custom_id ?? cell.custom_id;
+    if (customId === "demo_tag") return cell.label ?? cell.data?.label ?? null;
+  }
+  return null;
+}
+
+/**
  * @param {import("discord.js").ButtonInteraction} interaction
  */
 export async function handleInteraction(interaction) {
-  const game = gameFor({
-    userId: interaction.user.id,
-    name: interaction.user.tag ?? interaction.user.username,
-  });
+  const name = interaction.user.tag ?? interaction.user.username;
 
-  applyButton(game, interaction.customId);
+  // Someone else's panel: their field, their buttons. Do not hijack it — and
+  // do not even create a game for the onlooker.
+  const owner = panelOwner(interaction.message);
+  if (owner && name && owner !== name) {
+    return interaction.reply({
+      content: `That field is ${owner}'s — open your own with \`/demo\`.`,
+      ephemeral: true,
+    });
+  }
+
+  const game = gameFor({ userId: interaction.user.id, name });
+
+  if (isStalePanel(game, interaction.message?.id)) {
+    return interaction.reply({
+      content: "That panel is an old one — your game is in the newer panel. Use that, or open a fresh one with `/demo`.",
+      ephemeral: true,
+    });
+  }
+
+  const result = applyButton(game, interaction.customId);
 
   return interaction.update(
-    renderPanel(game, fieldGlyphs(interaction.client)),
+    renderPanel(game, fieldGlyphs(interaction.client), undefined, statusNote(result)),
   );
 }
 
@@ -61,6 +105,9 @@ export async function openPanel(source, target, { reset = false } = {}) {
   const user = source.user ?? source.author;
   const player = { userId: user.id, name: user.tag ?? user.username };
   const game = reset ? resetGame(player) : gameFor(player);
+  const message = await target.reply(renderPanel(game, fieldGlyphs(source.client)));
 
-  return target.reply(renderPanel(game, fieldGlyphs(source.client)));
+  // Remember which message is the live panel: older ones become read-only.
+  game.panelId = message?.id ?? game.panelId;
+  return message;
 }

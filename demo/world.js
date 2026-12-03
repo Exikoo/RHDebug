@@ -107,14 +107,14 @@ export function fieldGlyphs(client = null) {
  * Which grass tile a square uses. A 2D hash rather than `x + y`: it scatters
  * the dark tiles instead of drawing diagonal stripes, and it is
  * deterministic, so the same field looks the same on every render.
- * Roughly one dark tile in six.
+ * Roughly one dark tile in seven.
  *
  * @param {number} x
  * @param {number} y
  */
 export function grassAt(x, y) {
   const noise = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return noise - Math.floor(noise) < 0.18 ? "grassDark" : "grass";
+  return noise - Math.floor(noise) < 0.14 ? "grassDark" : "grass";
 }
 
 /**
@@ -310,16 +310,16 @@ export function respawn(game) {
 /**
  * The `-1` button: back to where you were. It only moves you — damage stays
  * taken, monsters stay dead.
- * @returns {{moved: boolean}}
+ * @returns {{moved: boolean, undone: boolean, nothingToUndo: boolean}}
  */
 export function undo(game) {
   const previous = game.history.pop();
-  if (!previous) return { moved: false };
+  if (!previous) return { moved: false, undone: false, nothingToUndo: true };
 
   game.x = clamp(previous.x, WORLD.width);
   game.y = clamp(previous.y, WORLD.height);
   follow(game);
-  return { moved: true };
+  return { moved: true, undone: true, nothingToUndo: false };
 }
 
 /** Slide the window just enough to keep the player inside it. */

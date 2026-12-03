@@ -59,12 +59,34 @@ export function vitalsEmbed(game, bars = barGlyphs()) {
     );
 }
 
+/**
+ * One short phrase for what the last press did, or "" when it just walked.
+ * The coordinate line is the only place the panel can talk, so a click that
+ * changes nothing ("blocked", "nothing to undo") has to say so there —
+ * otherwise a press looks like a dead button.
+ *
+ * @param {object|null} [result]
+ * @returns {string}
+ */
+export function statusNote(result) {
+  if (!result) return "";
+  if (result.died) return "you fell, back at the start";
+  if (result.killed) return "gnoll slain, -1 HP";
+  if (result.attacked) return `bitten, -${result.damage} HP`;
+  if (result.blocked) return "blocked";
+  if (result.healed) return "rested, +1 HP";
+  if (result.undone) return "stepped back";
+  if (result.nothingToUndo) return "nothing to undo";
+  return "";
+}
+
 /** The field panel; the coordinate line rides in the footer. */
-export function fieldEmbed(game, glyphs = fieldGlyphs()) {
+export function fieldEmbed(game, glyphs = fieldGlyphs(), note = "") {
+  const footer = `x: ${game.x}, y: ${game.y}, area: ${game.area}`;
   return new EmbedBuilder()
     .setColor(PANEL)
     .setDescription(fieldRows(game, glyphs).join("\n"))
-    .setFooter({ text: `x: ${game.x}, y: ${game.y}, area: ${game.area}` });
+    .setFooter({ text: note ? `${footer} · ${note}` : footer });
 }
 
 /**
@@ -119,9 +141,9 @@ export function padRows(game) {
  * @param {object} game
  * @param {{grass?: string, sprite?: string}} [glyphs]
  */
-export function renderPanel(game, glyphs = fieldGlyphs(), bars = barGlyphs()) {
+export function renderPanel(game, glyphs = fieldGlyphs(), bars = barGlyphs(), note = "") {
   return {
-    embeds: [vitalsEmbed(game, bars), fieldEmbed(game, glyphs)],
+    embeds: [vitalsEmbed(game, bars), fieldEmbed(game, glyphs, note)],
     components: padRows(game),
   };
 }

@@ -36,7 +36,7 @@ tileset in `tileset/`**, and the bars are one emoji per point.
 | Emoji | Art |
 | --- | --- |
 | `demo_grass_1` | `dngn/floor/grass/grass0.png` |
-| `demo_grass_2` | `dngn/floor/grass/grass-dark0.png` (1 tile in 6, the speckle) |
+| `demo_grass_2` | `dngn/floor/grass/grass-dark0.png` (1 tile in 7, the speckle) |
 | `demo_tree` | `dngn/trees/tree1.png` |
 | `demo_monster` | `mon/humanoids/gnoll.png` |
 | `demo_player` | `player/base/human_m.png` |
@@ -93,6 +93,35 @@ The panel is exactly the gif's; the field is a small game.
   it is a "step back", not a rewind.
 - **`/demo reset`** (`!demo reset`) throws the run away and deals a new seed.
 
+## The panel has to talk in one line
+
+There is no message box in the gif, so the only place a click can report back
+is the coordinate line. Walking says nothing — the sprite moving is the
+feedback — but everything else appends a note after it:
+
+```
+x: 8, y: 7, area:  · blocked
+x: 9, y: 7, area:  · bitten, -1 HP
+x: 9, y: 7, area:  · gnoll slain, -1 HP
+x: 8, y: 7, area:  · rested, +1 HP
+x: 8, y: 7, area:  · stepped back
+x: 8, y: 7, area:  · nothing to undo
+x: 8, y: 7, area:  · you fell, back at the start
+```
+
+Without it a tree, the edge of the field or an empty undo history is
+indistinguishable from a dead button. A press that changes nothing leaves the
+line exactly as the gif has it.
+
+Only the newest panel is live: opening `/demo` again freezes the old message,
+and pressing it gets a quiet ephemeral "that panel is an old one" instead of
+silently moving your game behind the panel you are looking at.
+
+A panel also belongs to the name on its plate. If somebody else presses your
+pad they get an ephemeral "that field is Hamzalopode#7830's" and nothing moves
+— no second game is even created — so a shared channel cannot end up with two
+people fighting over one field.
+
 ## Files
 
 | File | What it is |
@@ -112,9 +141,11 @@ No database and no profiles: restart the bot and everybody is back on
 npm run test:demo     # node scripts/check-demo.mjs
 ```
 
-25 checks: both panels, the bar maths, the 16 × 7 window with exactly one
+30 checks: both panels, the bar maths, the 16 × 7 window with exactly one
 sprite, the 4 × 4 pad with `-1` and the disabled name plate, all eight
 directions against the layout, undo, edge blocking, the camera, per-player
-isolation, idle pruning, and the game side — seed stability, the clear spawn
-ring, scenery blocking, monster damage and death, the death respawn, regen
-and that undo never heals or revives.
+isolation, idle pruning, the game side — seed stability, the clear spawn ring,
+scenery blocking, monster damage and death, the death respawn, regen and that
+undo never heals or revives — and the feedback: every footer note, a quiet
+footer that is byte-for-byte the gif's line, the old-panel guard and the name
+plate.
