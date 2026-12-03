@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 
 import { applyButton, isStalePanel, openPanel, panelMessage, panelOwner } from "../demo/handler.js";
+import { DEMO_COMMAND, registerDemoCommand } from "../demo/register.js";
 import { gameFor, resetGames, pruneGames, IDLE_MS } from "../demo/store.js";
 import { fieldEmbed, PAD_IDS, renderPanel, STARTING_VITALS, statusNote } from "../demo/view.js";
 import {
@@ -567,6 +568,64 @@ test("the panel knows whose field it is", () => {
 
   assert.equal(panelOwner(undefined), null, "a message with no components");
   assert.equal(panelOwner({ components: [] }), null, "a message with no rows");
+});
+
+section("registration");
+test("registering /demo copes with whatever the client gives us", async () => {
+  const quiet = { warn() {}, log() {}, error() {} };
+  const command = DEMO_COMMAND;
+  assert.equal(command.name, "demo");
+  assert.equal(command.options[0].name, "reset");
+
+  // 1. The happy path: the guild manager exists.
+  const guildCalls = [];
+  const withGuild = {
+    guilds: { cache: new Map([["g1", { id: "g1", name: "Test Server", commands: { create: async (c) => guildCalls.push(c) } }]]) },
+  };
+  const one = await registerDemoCommand(withGuild, { guildId: "g1", log: quiet });
+  assert.deepEqual(one, { ok: true, where: "guild Test Server", how: "manager" });
+  assert.equal(guildCalls[0], command, "the guild got the command");
+
+  // 2. No GUILD_ID: the application manager.
+  const appCalls = [];
+  const appClient = { guilds: { cache: new Map() }, application: { commands: { create: async (c) => appCalls.push(c) } } };
+  const two = await registerDemoCommand(appClient, { guildId: "", log: quiet });
+  assert.deepEqual(two, { ok: true, where: "global", how: "manager" });
+  assert.equal(appCalls.length, 1);
+
+  // 3. The manager is missing or the wrong shape (`create is not a function`):
+  //    go through the REST client instead of crashing.
+  const posts = [];
+  const restClient = {
+    guilds: { cache: new Map() },
+    application: { id: "999", commands: {} },
+    user: { id: "999", tag: "demo#0001" },
+    rest: { post: async (route, body) => posts.push({ route, body }) },
+  };
+  const three = await registerDemoCommand(restClient, { guildId: "", log: quiet });
+  assert.deepEqual(three, { ok: true, where: "global", how: "rest" });
+  assert.equal(posts[0].route, "/applications/999/commands");
+  assert.equal(posts[0].body.body, command);
+
+  // 4. A guild id that the bot is not in falls back to global, with a warning.
+  const warnings = [];
+  const missing = await registerDemoCommand(appClient, { guildId: "nope", log: { ...quiet, warn: (m) => warnings.push(m) } });
+  assert.equal(missing.where, "global");
+  assert.equal(warnings.length, 1, "the user is told why it is global");
+
+  // 5. Nothing usable: an explanation, not a TypeError.
+  const nothing = await registerDemoCommand({ guilds: { cache: new Map() } }, { guildId: "", log: quiet });
+  assert.equal(nothing.ok, false);
+  assert.match(nothing.reason, /no command manager and no REST client/);
+
+  // 6. An API error is reported, not thrown.
+  const broken = {
+    guilds: { cache: new Map() },
+    application: { commands: { create: async () => { throw new Error("Missing Access"); } } },
+  };
+  const six = await registerDemoCommand(broken, { guildId: "", log: quiet });
+  assert.equal(six.ok, false);
+  assert.match(six.reason, /Missing Access/);
 });
 
 section("state");

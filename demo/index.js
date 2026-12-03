@@ -7,10 +7,11 @@
  * It reuses the same DISCORD_TOKEN as the main bot, so only run one of them
  * at a time (a token can hold a single gateway session per shard).
  */
-import { Client, Events, GatewayIntentBits } from "discord.js";
+import { Client, Events, GatewayIntentBits, version as libraryVersion } from "discord.js";
 import "dotenv/config";
 
 import { handleInteraction, openPanel } from "./handler.js";
+import { registerDemoCommand } from "./register.js";
 import { pruneGames } from "./store.js";
 
 const PREFIX = "!demo";
@@ -23,40 +24,27 @@ const client = new Client({
   ],
 });
 
-const DEMO_COMMAND = {
-  name: "demo",
-  description: "Open the original prototype screen",
-  options: [
-    {
-      type: 5, // BOOLEAN
-      name: "reset",
-      description: "Throw this run away and deal a new field",
-      required: false,
-    },
-  ],
-};
-
 client.once(Events.ClientReady, async (ready) => {
-  console.log(`Demo ready as ${ready.user.tag}`);
+  // The library version belongs in the log: a stale node_modules is the first
+  // suspect when a manager on the client turns out not to exist.
+  console.log(`Demo ready as ${ready.user.tag} (discord.js ${libraryVersion})`);
 
   // Guild commands appear at once, global ones can take an hour — so use
   // GUILD_ID when it is set and the bot is actually in that guild.
-  const guildId = process.env.GUILD_ID?.trim();
-  const guild = guildId ? ready.guilds.cache.get(guildId) : null;
+  const result = await registerDemoCommand(ready);
 
-  try {
-    if (guildId && !guild) {
-      console.warn(`GUILD_ID ${guildId} is set but the bot is not in it — registering globally instead.`);
-    }
-    await (guild ?? ready.application.commands).create(DEMO_COMMAND);
-    console.log(
-      guild
-        ? `Registered /demo in ${guild.name} (instant)`
-        : "Registered /demo globally — Discord can take up to an hour to show it. Set GUILD_ID in .env to skip the wait.",
-    );
-  } catch (error) {
-    console.error("Could not register /demo:", error.message);
+  if (!result.ok) {
+    console.error(`Could not register /demo: ${result.reason}`);
+    console.error("The prefix command !demo still works, and /demo may already be registered from an earlier run.");
+    return;
   }
+
+  const how = result.how === "rest" ? " (via the REST client)" : "";
+  console.log(
+    result.where === "global"
+      ? `Registered /demo globally${how} — Discord can take up to an hour to show it. Set GUILD_ID in .env to skip the wait.`
+      : `Registered /demo in ${result.where.replace(/^guild /, "")}${how} — it is there now.`,
+  );
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {

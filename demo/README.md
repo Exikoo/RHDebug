@@ -7,7 +7,10 @@ Legends-of-Discord prototype screen, the one shown in the demo gif.
 npm run demo        # same DISCORD_TOKEN as the main bot — run one at a time
 ```
 
-Then in any channel: `/demo` (slash) or `!demo` (prefix).
+Then in any channel: `/demo` (slash) or `!demo` (prefix). The startup log says
+where `/demo` was registered — a guild (instant) or globally (Discord can take
+up to an hour), and whether it had to go through the REST client because the
+installed discord.js does not expose a command manager.
 
 ## What it draws
 
@@ -135,6 +138,7 @@ people fighting over one field.
 | `handler.js` | button routing (`applyButton` is pure), `/demo` opener and reset |
 | `store.js` | one in-memory game per player, pruned after an hour idle |
 | `index.js` | the client: slash command, prefix command, button listener |
+| `register.js` | registers `/demo` from whatever the client offers, or says why it could not |
 
 No database and no profiles: restart the bot and everybody is back on
 `x: 8, y: 7`.
@@ -145,11 +149,14 @@ No database and no profiles: restart the bot and everybody is back on
 npm run test:demo     # node scripts/check-demo.mjs
 ```
 
-31 checks: both panels, the bar maths, the 16 × 7 window with exactly one
+32 checks: both panels, the bar maths, the 16 × 7 window with exactly one
 sprite, the 4 × 4 pad with `-1` and the disabled name plate, all eight
 directions against the layout, undo, edge blocking, the camera, per-player
 isolation, idle pruning, the game side — seed stability, the clear spawn ring,
 scenery blocking, monster damage and death, the death respawn, regen and that
 undo never heals or revives — and the feedback: every footer note, a quiet
 footer that is byte-for-byte the gif's line, the old-panel guard (including the
-interaction-id-versus-message-id case) and the name plate.
+interaction-id-versus-message-id case), the name plate and the `/demo`
+registration — guild manager, application manager, the REST fallback for an
+install whose client has no `commands.create`, an unreachable `GUILD_ID`, and
+a failed API call.
