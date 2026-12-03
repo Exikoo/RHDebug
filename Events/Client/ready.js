@@ -16,7 +16,7 @@ export default {
       await loadCommands(client);
 
       // The map is a grid of custom emojis: one bad ID breaks the screen.
-      reportEmojiHealth(client);
+      await reportEmojiHealth(client);
 
       await setupDatabase().catch((err) => {
         console.error("Setup failed:", err);

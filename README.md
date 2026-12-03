@@ -76,10 +76,19 @@ after one upload:
 npm run build:emojis      # writes 51 PNGs to docs/emojis/, prints a paste block
 ```
 
-Start the bot, then run `/emojis upload` in Discord. It uploads the PNGs to your
-application, tells you what is still missing, and prints the block of
-`name: "id"` lines — paste those into `config/emojiIds.js`. Until then every
-glyph falls back to unicode squares, so nothing breaks.
+Start the bot, then run `/emojis upload` in Discord. It uploads the PNGs as
+**application emojis** (app-wide, no server emoji slots used), writes the new
+ids straight into `config/emojiIds.js` for you (a `config/emojiIds.js.bak`
+backup is kept), and prints the block as well in case the file is read-only
+where the bot runs.
+
+**Restart the bot afterwards** — a running process is still using the old
+config. Until then every glyph falls back to unicode squares, so nothing
+breaks, it just looks plainer.
+
+Application emojis are not server emojis: they live on the application, so
+every screen checks both `client.emojis.cache` and
+`client.application.emojis.cache` before falling back.
 
 ## Tests
 

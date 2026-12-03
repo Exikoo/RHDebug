@@ -1,5 +1,6 @@
 import { EMOJI_MAP, PLAYER_EMOJI_BY_CLASS } from "../config/mapConfig.js";
 import {
+  clientCanUseEmoji,
   EMOJI_GROUPS,
   SLOT_EMOJI_IDS,
   pendingEmojis,
@@ -74,7 +75,10 @@ export function checkConfiguredEmojis(client) {
       continue;
     }
 
-    if (client.emojis.cache.has(parsed.id)) ok += 1;
+    // Guild emoji or application emoji — both render; only "in neither" is a
+    // problem. (Application emojis are what `/emojis upload` creates first,
+    // and they never appear in `client.emojis.cache`.)
+    if (clientCanUseEmoji(client, parsed.id)) ok += 1;
     else problems.push({ key, name: parsed.name, reason: "missing" });
   }
 
@@ -94,16 +98,38 @@ export function checkConfiguredEmojis(client) {
 }
 
 /**
+ * Loads the application emoji list if this discord.js and this bot can. The
+ * cache starts empty, and an empty cache cannot tell "not uploaded" from
+ * "not loaded yet".
+ *
+ * @param {import("discord.js").Client} client
+ */
+export async function loadApplicationEmojis(client) {
+  const manager = client?.application?.emojis;
+  if (!manager || typeof manager.fetch !== "function") return 0;
+  try {
+    const collection = await manager.fetch();
+    return collection?.size ?? manager.cache?.size ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Logs a readable report. Never throws: a bad emoji must not stop the bot.
  * @param {import("discord.js").Client} client
  */
-export function reportEmojiHealth(client) {
+export async function reportEmojiHealth(client) {
   try {
+    const applicationEmojis = await loadApplicationEmojis(client);
     const { problems, ok, total, uncoveredMonsters, uncoveredItems } =
       checkConfiguredEmojis(client);
 
     if (problems.length === 0) {
-      console.log(`✅ Emoji check: ${ok}/${total} map emojis available`);
+      console.log(
+        `✅ Emoji check: ${ok}/${total} map emojis available` +
+          (applicationEmojis > 0 ? ` (${applicationEmojis} application emoji loaded)` : ""),
+      );
     } else {
       console.warn(
         `⚠️  Emoji check: ${problems.length}/${total} map emojis unusable — ` +
@@ -113,7 +139,7 @@ export function reportEmojiHealth(client) {
         const why =
           problem.reason === "malformed"
             ? "not a <:name:id> custom emoji"
-            : "not in any server the bot is in";
+            : "not uploaded (neither an application emoji nor one the bot can see)";
         console.warn(`   • ${problem.key} → ${problem.name} (${why})`);
       }
     }

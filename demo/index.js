@@ -12,6 +12,8 @@ import "dotenv/config";
 
 import { handleInteraction, openPanel } from "./handler.js";
 import { registerDemoCommand } from "./register.js";
+import { loadApplicationEmojis } from "../utils/emojiCheck.js";
+import { pendingEmojis } from "../config/emojiIds.js";
 import { pruneGames } from "./store.js";
 
 const PREFIX = "!demo";
@@ -28,6 +30,20 @@ client.once(Events.ClientReady, async (ready) => {
   // The library version belongs in the log: a stale node_modules is the first
   // suspect when a manager on the client turns out not to exist.
   console.log(`Demo ready as ${ready.user.tag} (discord.js ${libraryVersion})`);
+
+  // `/emojis upload` creates application emojis, and they are not in
+  // `client.emojis.cache`: without this fetch every glyph falls back to a
+  // unicode square even though the art exists.
+  const emojis = await loadApplicationEmojis(ready);
+  if (emojis > 0) console.log(`Loaded ${emojis} application emoji`);
+
+  const pending = pendingEmojis();
+  if (pending.length > 0) {
+    console.log(
+      `⚠️  ${pending.length} emoji(s) still have no id: ${pending.join(", ")} — ` +
+        "run /emojis upload in the main bot, then restart the demo.",
+    );
+  }
 
   // Guild commands appear at once, global ones can take an hour — so use
   // GUILD_ID when it is set and the bot is actually in that guild.

@@ -56,10 +56,14 @@ They are generated, not hand-drawn:
 npm run build:emojis     # tileset 32px -> 128px PNGs in docs/emojis
 ```
 
-then `/emojis upload` in Discord and paste the printed block into
-`config/emojiIds.js`. Until the IDs are pasted (or in a guild that cannot see
-the emojis) every glyph falls back to `🟩` / `🧍` / `🟥` / `🟦` / `⬛`, so the
-screen never breaks.
+then `/emojis upload` in Discord — it writes the ids into `config/emojiIds.js`
+itself (and prints them as a fallback). Restart after that.
+
+The demo loads the application emoji list at startup, because
+`/emojis upload` creates *application* emojis and those never appear in
+`client.emojis.cache`; checking only the guild cache made every glyph fall back
+to `🟩` / `🧍` / `🟥` / `🟦` / `⬛` even though the art was uploaded. A missing
+emoji still falls back, and nothing breaks either way.
 
 ## How the pad moves you
 

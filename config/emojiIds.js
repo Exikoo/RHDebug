@@ -132,6 +132,43 @@ export function customEmoji(name, fallback = null) {
   return fallback;
 }
 
+/**
+ * The caches that can answer "is this id usable": the guild emojis the client
+ * can see, and — from discord.js 14.12 — the application emojis, which live
+ * somewhere else entirely (`client.application.emojis`) and are what
+ * `/emojis upload` creates first. Checking only `client.emojis.cache` made
+ * every uploaded emoji look missing.
+ *
+ * @param {import("discord.js").Client|null} client
+ */
+export function emojiCaches(client) {
+  return [client?.emojis?.cache, client?.application?.emojis?.cache].filter(
+    (cache) => cache && typeof cache.has === "function",
+  );
+}
+
+/**
+ * Can the client actually use this emoji id? Unknown counts as yes: a wrong id
+ * only spoils one tile, while refusing a good one hides all the art.
+ *
+ * @param {import("discord.js").Client|null} client
+ * @param {string} id
+ * @returns {boolean}
+ */
+export function clientCanUseEmoji(client, id) {
+  const caches = emojiCaches(client);
+  if (caches.length === 0) return true;
+
+  // A cache that has been filled is an authority; an empty one only means
+  // "nothing loaded yet", which is not evidence of anything.
+  const loaded = caches.filter((cache) =>
+    typeof cache.size === "number" ? cache.size > 0 : true,
+  );
+  if (loaded.length === 0) return true;
+
+  return loaded.some((cache) => cache.has(id));
+}
+
 /** Every emoji name the code knows about (upload list). */
 export function allEmojiNames() {
   return Object.values(EMOJI_GROUPS).flatMap((group) => Object.keys(group));

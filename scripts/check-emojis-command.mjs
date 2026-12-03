@@ -7,8 +7,18 @@
 import assert from "node:assert/strict";
 import { Collection } from "discord.js";
 
-import command, { configSnippet, describeError, listNames } from "../Command/Interactions/emojis.js";
+import command, { configSnippet, describeError, listNames, writeConfiguredIds } from "../Command/Interactions/emojis.js";
 import { EMOJI_GROUPS, allEmojiNames } from "../config/emojiIds.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+// Never let a test run touch the real config: the command writes the ids it
+// learns, and a fake id in config/emojiIds.js would break every screen.
+const REAL_CONFIG = path.resolve("config/emojiIds.js");
+const SCRATCH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "rhd-emojis-")), "emojiIds.js");
+fs.copyFileSync(REAL_CONFIG, SCRATCH);
+process.env.EMOJI_CONFIG_PATH = SCRATCH;
 
 const results = [];
 const test = async (name, fn) => {
@@ -119,6 +129,49 @@ await test("the paste block covers every group", () => {
   }
   for (const group of Object.values(EMOJI_GROUPS)) {
     for (const key of Object.keys(group)) assert.ok(snippet.includes(`${key}:`), `${key} missing`);
+  }
+});
+
+console.log("\nwriting the config");
+await test("the ids it learns are written into the config file", () => {
+  const file = path.join(path.dirname(SCRATCH), "write-test.js");
+  fs.writeFileSync(
+    file,
+    'export const A = {\n  keep: "1570071493302558752",\n  ui_gold: null,\n  demo_tree: "",\n};\n',
+  );
+
+  const result = writeConfiguredIds(
+    new Map([
+      ["ui_gold", "1570071476315627521"],
+      ["demo_tree", "1570071477481373706"],
+      ["keep", "999999999999999999"],
+    ]),
+    file,
+  );
+
+  assert.deepEqual(result.filled.sort(), ["demo_tree", "ui_gold"], "only the empty entries");
+  const written = fs.readFileSync(file, "utf8");
+  assert.ok(written.includes('ui_gold: "1570071476315627521"'), "ui_gold not filled");
+  assert.ok(written.includes('demo_tree: "1570071477481373706"'), "demo_tree not filled");
+  assert.ok(written.includes('keep: "1570071493302558752"'), "an existing id was overwritten");
+  assert.ok(fs.existsSync(`${file}.bak`), "no backup was kept");
+});
+
+await test("a missing config file is reported, not thrown", () => {
+  const result = writeConfiguredIds(new Map([["ui_gold", "1"]]), "/nonexistent/dir/emojiIds.js");
+  assert.deepEqual(result.filled, []);
+  assert.match(result.reason, /ENOENT|no such file/i);
+});
+
+await test("writing can be switched off", () => {
+  const saved = process.env.EMOJI_CONFIG_PATH;
+  process.env.EMOJI_CONFIG_PATH = "off";
+  try {
+    const result = writeConfiguredIds(new Map([["ui_gold", "1"]]));
+    assert.deepEqual(result.filled, []);
+    assert.match(result.reason, /switched off/);
+  } finally {
+    process.env.EMOJI_CONFIG_PATH = saved;
   }
 });
 

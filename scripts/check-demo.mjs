@@ -134,6 +134,37 @@ test("the field and bars use the configured emoji, not the fallback", () => {
   }
 });
 
+test("application emojis count as usable, not as missing", () => {
+  // This is the bug that kept the art hidden: `/emojis upload` creates
+  // application emojis, which never appear in client.emojis.cache.
+  for (const name of Object.keys(EMOJI_GROUPS.demo)) {
+    EMOJI_GROUPS.demo[name] = "1570071493302558752";
+  }
+  try {
+    const client = {
+      emojis: { cache: new Map() },
+      application: { emojis: { cache: new Map([["1570071493302558752", {}]]) } },
+    };
+    const glyphs = fieldGlyphs(client);
+    assert.equal(glyphs.grass, "<:demo_grass_1:1570071493302558752>");
+    assert.equal(glyphs.sprite, "<:demo_player:1570071493302558752>");
+  } finally {
+    for (const name of Object.keys(EMOJI_GROUPS.demo)) EMOJI_GROUPS.demo[name] = null;
+  }
+});
+
+test("a cache that has not loaded yet is not evidence of a missing emoji", () => {
+  for (const name of Object.keys(EMOJI_GROUPS.demo)) {
+    EMOJI_GROUPS.demo[name] = "1570071493302558752";
+  }
+  try {
+    const blank = { emojis: { cache: new Map() }, application: { emojis: { cache: new Map() } } };
+    assert.equal(fieldGlyphs(blank).grass, "<:demo_grass_1:1570071493302558752>");
+  } finally {
+    for (const name of Object.keys(EMOJI_GROUPS.demo)) EMOJI_GROUPS.demo[name] = null;
+  }
+});
+
 test("a guild that is missing the emoji gets the unicode stand-in", () => {
   for (const name of Object.keys(EMOJI_GROUPS.demo)) {
     EMOJI_GROUPS.demo[name] = "123456789012345678";

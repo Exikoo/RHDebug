@@ -152,6 +152,67 @@ async function uploadOne({ client, guild, name, buffer }) {
   return { ok: false, error: applicationError };
 }
 
+const CONFIG_PATH = path.resolve("config/emojiIds.js");
+
+/**
+ * Where ids get written. `EMOJI_CONFIG_PATH` lets a test point this at a
+ * scratch copy — a test run must never edit the real config. Empty string (or
+ * `off`) turns writing off entirely.
+ */
+function configTarget() {
+  const override = process.env.EMOJI_CONFIG_PATH;
+  if (override === undefined) return CONFIG_PATH;
+  if (override === "" || override === "off") return null;
+  return path.resolve(override);
+}
+
+/**
+ * Writes the ids the upload just learnt into `config/emojiIds.js`, so nobody
+ * has to copy-paste a block out of Discord. Only *empty* entries are filled:
+ * an id that is already there is never touched, and a `.bak` copy is kept.
+ *
+ * A running process cannot see the change (the module is already loaded), so
+ * the caller must tell the user to restart.
+ *
+ * @param {Map<string, string>} idByName
+ * @param {string} [file]
+ * @returns {{filled: string[], file?: string, reason?: string}}
+ */
+export function writeConfiguredIds(idByName, file = configTarget()) {
+  if (!file) return { filled: [], reason: "writing is switched off (EMOJI_CONFIG_PATH=off)" };
+
+  let source;
+  try {
+    source = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    return { filled: [], reason: error.message };
+  }
+
+  const filled = [];
+  let patched = source;
+
+  for (const [name, id] of idByName) {
+    if (!/^[A-Za-z0-9_]+$/.test(name)) continue;
+
+    const empty = new RegExp(`(\\b${name}\\s*:\\s*)(null|"")`);
+    if (!empty.test(patched)) continue;
+
+    patched = patched.replace(new RegExp(empty.source, "g"), `$1"${id}"`);
+    filled.push(name);
+  }
+
+  if (filled.length === 0) return { filled };
+
+  try {
+    fs.writeFileSync(`${file}.bak`, source);
+    fs.writeFileSync(file, patched);
+  } catch (error) {
+    return { filled: [], reason: error.message };
+  }
+
+  return { filled, file };
+}
+
 export default {
   data: new SlashCommandBuilder()
     .setName("emojis")
@@ -237,6 +298,17 @@ export default {
       });
       const unset = pendingEmojis();
 
+      // Put the ids we know straight into the config; nobody should have to
+      // transcribe a snowflake by hand.
+      const written = writeConfiguredIds(idByName);
+      if (written.filled.length > 0) {
+        notes.push(
+          `✅ Wrote ${written.filled.length} id(s) into \`config/emojiIds.js\` (backup: \`config/emojiIds.js.bak\`) — **restart the bot** to use them: ${listNames(written.filled)}`,
+        );
+      } else if (written.reason) {
+        notes.push(`⚠️ Could not write \`config/emojiIds.js\` (${written.reason}) — paste the snippet below instead.`);
+      }
+
       const summary = [
         `**Game emojis** — ${configured.length}/${REQUIRED.length} configured ` +
           `(${application.size} application, ${guild.size} guild)`,
@@ -244,7 +316,7 @@ export default {
           ? `> Not uploaded yet (${missing.length}): ${listNames(missing)}`
           : `> All ${REQUIRED.length} emojis exist ✓`,
         unset.length > 0
-          ? `> Not pasted into config/emojiIds.js: ${unset.length}`
+          ? `> Still empty in config/emojiIds.js: ${unset.length} (this process is running the old file — restart)`
           : "> config/emojiIds.js is complete ✓",
         `> PNGs found in docs/emojis: ${availableFiles().length}/${REQUIRED.length}`,
         ...notes.map((note) => `> ${note}`),
@@ -276,4 +348,4 @@ export default {
   },
 };
 
-export { uploadOne, describeError, listNames, configSnippet };
+export { uploadOne, describeError, listNames, configSnippet, CONFIG_PATH };

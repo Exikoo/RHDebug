@@ -6,7 +6,7 @@
  * Everything here is plain in-memory data. No database, no profiles, no
  * map documents: one small object per player, thrown away on restart.
  */
-import { emojiId } from "../config/emojiIds.js";
+import { clientCanUseEmoji, emojiId } from "../config/emojiIds.js";
 
 
 /** Visible field, in tiles. Sixteen emojis fit an embed line comfortably. */
@@ -69,9 +69,10 @@ export const FALLBACK = {
 };
 
 /**
- * `<:name:id>` when the emoji is configured *and* the client can see it,
- * the unicode stand-in otherwise. A client with no cache (tests, startup)
- * trusts the configuration.
+ * `<:name:id>` when the emoji is configured *and* the client can use it — a
+ * guild emoji or an application emoji, both count — the unicode stand-in
+ * otherwise. A client with no cache (tests, startup) trusts the
+ * configuration.
  *
  * @param {string} name
  * @param {string} fallback
@@ -80,9 +81,7 @@ export const FALLBACK = {
 export function glyph(name, fallback, client = null) {
   const id = emojiId(name);
   if (!id) return fallback;
-
-  const cache = client?.emojis?.cache;
-  if (cache && typeof cache.has === "function" && !cache.has(id)) return fallback;
+  if (!clientCanUseEmoji(client, id)) return fallback;
 
   return `<:${name}:${id}>`;
 }
