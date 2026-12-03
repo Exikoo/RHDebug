@@ -5,6 +5,8 @@
  * Discord client; `handleInteraction` is the thin adapter that one actually
  * uses.
  */
+import { Message } from "discord.js";
+
 import { renderPanel, statusNote } from "./view.js";
 import { gameFor, resetGame } from "./store.js";
 import { fieldGlyphs, move, undo } from "./world.js";
@@ -105,9 +107,33 @@ export async function openPanel(source, target, { reset = false } = {}) {
   const user = source.user ?? source.author;
   const player = { userId: user.id, name: user.tag ?? user.username };
   const game = reset ? resetGame(player) : gameFor(player);
-  const message = await target.reply(renderPanel(game, fieldGlyphs(source.client)));
+  const replied = await target.reply(renderPanel(game, fieldGlyphs(source.client)));
 
   // Remember which message is the live panel: older ones become read-only.
-  game.panelId = message?.id ?? game.panelId;
-  return message;
+  game.panelId = (await panelMessage(target, replied))?.id ?? null;
+  return replied;
+}
+
+/**
+ * The message behind a reply. `interaction.reply()` hands back an
+ * `InteractionResponse` whose `id` is the *interaction's* id, not the panel's,
+ * so comparing that against a button press refuses every press on the panel
+ * you are looking at. Only a real `Message` has the id we need; otherwise ask
+ * the interaction for its reply. Returns null when neither works — the guard
+ * then simply stays off instead of misfiring.
+ *
+ * @param {object} target
+ * @param {object} replied
+ * @returns {Promise<object|null>}
+ */
+export async function panelMessage(target, replied) {
+  if (replied instanceof Message) return replied;
+  if (typeof target?.fetchReply === "function") {
+    try {
+      return await target.fetchReply();
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }

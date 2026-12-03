@@ -115,7 +115,11 @@ line exactly as the gif has it.
 
 Only the newest panel is live: opening `/demo` again freezes the old message,
 and pressing it gets a quiet ephemeral "that panel is an old one" instead of
-silently moving your game behind the panel you are looking at.
+silently moving your game behind the panel you are looking at. The live panel
+is remembered by its **message** id — `interaction.reply()` returns the
+interaction's id instead (the two are different snowflakes), so the id comes
+from `fetchReply()`; getting that wrong refuses every press on the panel you
+are actually looking at.
 
 A panel also belongs to the name on its plate. If somebody else presses your
 pad they get an ephemeral "that field is Hamzalopode#7830's" and nothing moves
@@ -141,11 +145,11 @@ No database and no profiles: restart the bot and everybody is back on
 npm run test:demo     # node scripts/check-demo.mjs
 ```
 
-30 checks: both panels, the bar maths, the 16 × 7 window with exactly one
+31 checks: both panels, the bar maths, the 16 × 7 window with exactly one
 sprite, the 4 × 4 pad with `-1` and the disabled name plate, all eight
 directions against the layout, undo, edge blocking, the camera, per-player
 isolation, idle pruning, the game side — seed stability, the clear spawn ring,
 scenery blocking, monster damage and death, the death respawn, regen and that
 undo never heals or revives — and the feedback: every footer note, a quiet
-footer that is byte-for-byte the gif's line, the old-panel guard and the name
-plate.
+footer that is byte-for-byte the gif's line, the old-panel guard (including the
+interaction-id-versus-message-id case) and the name plate.

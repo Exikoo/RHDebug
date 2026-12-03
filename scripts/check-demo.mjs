@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 
-import { applyButton, isStalePanel, openPanel, panelOwner } from "../demo/handler.js";
+import { applyButton, isStalePanel, openPanel, panelMessage, panelOwner } from "../demo/handler.js";
 import { gameFor, resetGames, pruneGames, IDLE_MS } from "../demo/store.js";
 import { fieldEmbed, PAD_IDS, renderPanel, STARTING_VITALS, statusNote } from "../demo/view.js";
 import {
@@ -514,19 +514,46 @@ test("a quiet footer is exactly the gif's coordinate line", () => {
   assert.equal(pressed, `${plain} · blocked`);
 });
 
+test("the panel id is the message id, not the interaction id", async () => {
+  // This is what a slash command really gives you: reply() resolves to an
+  // InteractionResponse whose .id is the interaction's, so the panel id has to
+  // come from fetchReply() instead. Using the wrong one refused every press.
+  const interaction = {
+    user: { id: "p1", tag: "Hamzalopode#7830" },
+    client: null,
+    reply: async () => ({ id: "100000000000000001", edit() {}, interaction: null }),
+    fetchReply: async () => ({ id: "200000000000000002" }),
+  };
+
+  resetGames();
+  const replied = await interaction.reply();
+  assert.equal((await panelMessage(interaction, replied))?.id, "200000000000000002");
+  assert.equal(await panelMessage({}, { id: "x" }), null, "no message, no id — guard stays off");
+
+  await openPanel(interaction, interaction);
+  const game = gameFor({ userId: "p1", name: "Hamzalopode#7830" });
+  assert.equal(game.panelId, "200000000000000002", "the message id is recorded");
+  assert.notEqual(game.panelId, "100000000000000001", "the interaction id is not the panel");
+  assert.equal(isStalePanel(game, "200000000000000002"), false, "pressing the panel you just opened works");
+});
+
 test("an old panel cannot move the live game", async () => {
   resetGames();
-  const player = { user: { id: "p1", tag: "Hamzalopode#7830" }, client: null };
-  const target = { reply: async () => ({ id: "msg-2" }) };
+  const player = {
+    user: { id: "p2", tag: "Hamzalopode#7830" },
+    client: null,
+    reply: async () => ({ id: "300000000000000003", edit() {}, interaction: null }),
+    fetchReply: async () => ({ id: "400000000000000004" }),
+  };
 
-  await openPanel(player, target);
-  assert.equal(gameFor({ userId: "p1", name: "Hamzalopode#7830" }).panelId, "msg-2");
+  await openPanel(player, player);
 
-  const game = gameFor({ userId: "p1", name: "Hamzalopode#7830" });
-  assert.equal(isStalePanel(game, "msg-2"), false, "the live panel must still work");
-  assert.equal(isStalePanel(game, "msg-1"), true, "an older message must be refused");
+  await openPanel(player, player);
+  const game = gameFor({ userId: "p2", name: "Hamzalopode#7830" });
+  assert.equal(isStalePanel(game, "400000000000000004"), false, "the live panel must still work");
+  assert.equal(isStalePanel(game, "500000000000000005"), true, "an older message must be refused");
   assert.equal(isStalePanel(game, undefined), false, "no message id, no refusal");
-  assert.equal(isStalePanel({}, "msg-1"), false, "a game that never opened a panel");
+  assert.equal(isStalePanel({}, "500000000000000005"), false, "a game that never opened a panel");
 });
 
 test("the panel knows whose field it is", () => {
