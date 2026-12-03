@@ -22,26 +22,28 @@ export const SPAWN = { x: 8, y: 7 };
 export const VITALS = { maxHp: 10, maxMana: 6 };
 
 /**
- * The number pad *is* the compass: the layout on screen is the map.
+ * The pad is a number pad, so the digits are the compass — exactly as anyone
+ * who has played a roguelike reads them:
  *
- * ```
- *  7  N  .  .      north-west, north, (spare), (spare)
- *  6  .  1  .      west,       centre, north-east, (spare)
- *  5  4  2  3      south-west, south,  south-east, east
+ * ```text
+ *  7 8 9       north-west   north   north-east
+ *  4 5 6       west         wait    east
+ *  1 2 3       south-west   south   south-east
  * ```
  *
- * `8` and `9` were never in the original pad, so north lives on the empty
- * cell above `4` — it looks blank and still walks north.
+ * `5` waits where you stand: it costs a step (so it can tick the rest rule)
+ * without moving you.
  */
 export const DIRECTIONS = {
   "7": { dx: -1, dy: -1 },
-  north: { dx: 0, dy: -1 },
-  "6": { dx: -1, dy: 0 },
-  "1": { dx: 1, dy: -1 },
-  "5": { dx: -1, dy: 1 },
-  "4": { dx: 0, dy: 1 },
-  "2": { dx: 1, dy: 1 },
-  "3": { dx: 1, dy: 0 },
+  "8": { dx: 0, dy: -1 },
+  "9": { dx: 1, dy: -1 },
+  "4": { dx: -1, dy: 0 },
+  "5": { dx: 0, dy: 0 },
+  "6": { dx: 1, dy: 0 },
+  "1": { dx: -1, dy: 1 },
+  "2": { dx: 0, dy: 1 },
+  "3": { dx: 1, dy: 1 },
 };
 
 /** Terrain. Anything that is not grass stops you. */
@@ -231,7 +233,7 @@ export function monsterAt(game, x, y) {
  *
  * @returns {{
  *   moved: boolean, blocked: boolean, attacked: boolean, killed: boolean,
- *   damage: number, died: boolean, healed: boolean
+ *   damage: number, died: boolean, healed: boolean, waited: boolean
  * }}
  */
 export function move(game, direction) {
@@ -244,8 +246,21 @@ export function move(game, direction) {
     damage: 0,
     died: false,
     healed: false,
+    waited: false,
   };
   if (!step) return result;
+
+  // 5: stand still and catch your breath. It still counts as a step, so the
+  // rest rule ticks — that is the whole point of the button.
+  if (step.dx === 0 && step.dy === 0) {
+    result.waited = true;
+    game.steps = (game.steps ?? 0) + 1;
+    if (game.hp < game.maxHp && game.steps % REGEN_STEPS === 0) {
+      game.hp += 1;
+      result.healed = true;
+    }
+    return result;
+  }
 
   const nextX = game.x + step.dx;
   const nextY = game.y + step.dy;

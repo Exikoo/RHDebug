@@ -15,13 +15,21 @@ const MOVE_PREFIX = "demo_move_";
 const NOOP_PREFIX = "demo_none_";
 
 /**
+ * Ids that panels sent before the pad became a number pad still carry: north
+ * used to live on a blank cell and was called `demo_move_north`. Old messages
+ * keep working instead of going dead.
+ */
+const LEGACY_DIRECTIONS = { north: "8", blank: "5" };
+
+/**
  * @param {object} game
  * @param {string} customId
  * @returns {object} the move/undo result, empty for the blank cells
  */
 export function applyButton(game, customId) {
   if (customId.startsWith(MOVE_PREFIX)) {
-    return move(game, customId.slice(MOVE_PREFIX.length));
+    const key = customId.slice(MOVE_PREFIX.length);
+    return move(game, LEGACY_DIRECTIONS[key] ?? key);
   }
   if (customId === "demo_undo") {
     return undo(game);

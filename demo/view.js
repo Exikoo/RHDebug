@@ -3,7 +3,7 @@
  *
  * Panel 1  name, HP bar, Mana bar
  * Panel 2  the field, with `x: 8, y: 7, area:` in the footer
- * Pad      7 . . . / 6 . 1 . / 5 4 2 3 / -1 <tag>
+ * Pad      7 8 9 / 4 5 6 / 1 2 3 / -1 <tag>
  */
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from "discord.js";
 
@@ -75,6 +75,7 @@ export function statusNote(result) {
   if (result.attacked) return `bitten, -${result.damage} HP`;
   if (result.blocked) return "blocked";
   if (result.healed) return "rested, +1 HP";
+  if (result.waited) return "waiting";
   if (result.undone) return "stepped back";
   if (result.nothingToUndo) return "nothing to undo";
   return "";
@@ -105,27 +106,25 @@ function padButton(customId, label, options = {}) {
 }
 
 /**
- * The 4 x 4 pad. Empty cells are blank buttons, exactly like the original:
- * the one above `4` walks north, the rest do nothing.
+ * The pad, in its number-pad layout: the digits *are* the compass, so the
+ * button you press is the direction you go in. Every cell does something —
+ * `5` waits, `-1` steps back — and the last row carries the name plate.
  * @returns {ActionRowBuilder[]}
  */
 export function padRows(game) {
   return [
     new ActionRowBuilder().addComponents(
       padButton("demo_move_7", "7"),
-      padButton("demo_move_north", BLANK),
-      padButton("demo_none_a", BLANK),
-      padButton("demo_none_b", BLANK),
+      padButton("demo_move_8", "8"),
+      padButton("demo_move_9", "9"),
     ),
     new ActionRowBuilder().addComponents(
-      padButton("demo_move_6", "6"),
-      padButton("demo_none_c", BLANK),
-      padButton("demo_move_1", "1"),
-      padButton("demo_none_d", BLANK),
-    ),
-    new ActionRowBuilder().addComponents(
-      padButton("demo_move_5", "5"),
       padButton("demo_move_4", "4"),
+      padButton("demo_move_5", "5"),
+      padButton("demo_move_6", "6"),
+    ),
+    new ActionRowBuilder().addComponents(
+      padButton("demo_move_1", "1"),
       padButton("demo_move_2", "2"),
       padButton("demo_move_3", "3"),
     ),
@@ -151,10 +150,6 @@ export function renderPanel(game, glyphs = fieldGlyphs(), bars = barGlyphs(), no
 /** Exported for the tests: every id the pad can send. */
 export const PAD_IDS = [
   ...Object.keys(DIRECTIONS).map((key) => `demo_move_${key}`),
-  "demo_none_a",
-  "demo_none_b",
-  "demo_none_c",
-  "demo_none_d",
   "demo_undo",
   "demo_tag",
 ];
