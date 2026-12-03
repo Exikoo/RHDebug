@@ -32,6 +32,9 @@ installed discord.js does not expose a command manager.
   -1  Hamzalopode#7830
 ```
 
+What it looks like, rendered from the real panel code:
+[`docs/emojis/demo-mock.png`](../docs/emojis/demo-mock.png).
+
 The gif's field is a rendered image. This bot keeps the project's rule that
 nothing in-game is an image: the field is a grid of emoji built **from the
 tileset in `tileset/`**, and the bars are one emoji per point.

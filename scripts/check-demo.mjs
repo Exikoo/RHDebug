@@ -215,6 +215,12 @@ test("the pad is a number pad: the digit is the direction", () => {
   ]);
   assert.equal(rows[3][1].disabled, true, "the name plate is not a button you can press");
   assert.equal(rows[0][0].style, 2, "everything is a grey secondary button");
+
+  // Discord rejects the whole message on a duplicate custom_id (50035).
+  const ids = rows.flat().map((button) => button.custom_id);
+  assert.equal(new Set(ids).size, ids.length, "duplicate custom ids");
+  assert.deepEqual(PAD_IDS.slice().sort(), ids.slice().sort(), "PAD_IDS and the pad disagree");
+  for (const row of rows) assert.ok(row.length <= 5, "at most five buttons in a row");
 });
 
 test("every pad id is handled", () => {
