@@ -8,10 +8,12 @@ import assert from "node:assert/strict";
 import { applyButton, isStalePanel, openPanel, panelMessage, panelOwner } from "../demo/handler.js";
 import { DEMO_COMMAND, registerDemoCommand } from "../demo/register.js";
 import { gameFor, resetGames, pruneGames, IDLE_MS } from "../demo/store.js";
-import { fieldEmbed, PAD_IDS, renderPanel, STARTING_VITALS, statusNote } from "../demo/view.js";
+import { fieldEmbed, logEmbed, PAD_IDS, renderPanel, STARTING_VITALS } from "../demo/view.js";
 import {
   camera,
   createGame,
+  log,
+  LOG_LINES,
   FALLBACK,
   fieldGlyphs,
   fieldRows,
@@ -190,11 +192,11 @@ test("the field mixes two grass tiles deterministically", () => {
 });
 
 section("panel");
-test("two panels: vitals, then the field", () => {
+test("three panels: vitals, the field, the dialogue box", () => {
   const { embeds } = json(renderPanel(fresh()));
-  assert.equal(embeds.length, 2);
+  assert.equal(embeds.length, 3);
 
-  const [vitals, field] = embeds;
+  const [vitals, field, dialogue] = embeds;
   assert.equal(vitals.description, "**Hamzalopode#7830**");
   assert.deepEqual(
     vitals.fields.map((row) => row.name),
@@ -202,6 +204,8 @@ test("two panels: vitals, then the field", () => {
   );
   assert.equal(field.description.split("\n").length, VIEW.height);
   assert.equal(field.footer.text, "x: 8, y: 7, area: ");
+  assert.equal(dialogue.description, "> You wake up on the field.");
+  assert.equal(dialogue.color, 0xa84300);
 });
 
 test("bars are one square per point", () => {
@@ -504,55 +508,80 @@ test("the field shows scenery and monsters", () => {
   assert.ok(flat.includes("p"), "no sprite drawn");
 });
 
-section("feedback");
-test("a press that changes nothing still says something in the footer", () => {
+section("dialogue");
+test("the dialogue box is a quoted line per event", () => {
   const game = clearField(fresh());
+  const box = logEmbed(game).toJSON();
 
-  // Blocked: walking into scenery.
+  assert.equal(box.color, 0xa84300, "the original bot's burnt-orange bar");
+  assert.equal(box.description, "> You wake up on the field.");
+
   game.terrain[game.y][game.x + 1] = TILE.tree;
-  const blocked = applyButton(game, "demo_move_3");
-  assert.equal(statusNote(blocked), "blocked");
+  applyButton(game, "demo_move_3");
+  const afterBlock = logEmbed(game).toJSON().description.split("\n");
+  assert.equal(afterBlock.at(-1), "> You cannot walk there !");
+  for (const line of afterBlock) assert.ok(line.startsWith("> "), `not a quote line: ${line}`);
 
-  // Blocked: the edge of the field.
   game.x = 23;
-  assert.equal(statusNote(applyButton(game, "demo_move_3")), "blocked");
-
-  // Nothing left to undo.
-  game.history = [];
-  assert.equal(statusNote(applyButton(game, "demo_undo")), "nothing to undo");
-
-  // A blank cell and the name plate stay quiet.
-  assert.equal(statusNote(applyButton(game, "demo_tag")), "");
-  assert.equal(statusNote(applyButton(game, "demo_tag")), "");
-
-  // Walking normally stays quiet too: the sprite move is the feedback.
-  const game2 = clearField(fresh());
-  assert.equal(statusNote(applyButton(game2, "demo_move_3")), "");
+  applyButton(game, "demo_move_3");
+  assert.equal(logEmbed(game).toJSON().description.split("\n").at(-1), "> You cannot walk there !");
 });
 
-test("the footer notes the fight", () => {
+test("the dialogue box follows a fight, a rest, a death and an undo", () => {
   const game = clearField(fresh());
-  game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp + 1 });
+  const lines = () => logEmbed(game).toJSON().description.split("\n");
 
-  const bitten = applyButton(game, "demo_move_3");
-  assert.equal(bitten.killed, false);
-  assert.equal(statusNote(bitten), `bitten, -${MONSTER.damage} HP`);
+  game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp });
+  applyButton(game, "demo_move_3");
+  assert.equal(lines().at(-1), `> You lost ${MONSTER.damage} HP !`, "a bite is announced");
 
-  game.monsters.set(`${game.x + 1},${game.y}`, { hp: 1 });
-  assert.equal(statusNote(applyButton(game, "demo_move_3")), "gnoll slain, -1 HP");
+  applyButton(game, "demo_move_3");
+  const last = lines().slice(-2);
+  assert.deepEqual(last, ["> You slew a gnoll !", `> You lost ${MONSTER.damage} HP !`]);
 
+  // Resting after twelve steps is announced once.
+  game.hp = 5;
+  game.steps = 0;
+  for (let i = 0; i < 12; i += 1) applyButton(game, i % 2 === 0 ? "demo_move_3" : "demo_move_4");
+  assert.equal(lines().at(-1), "> You rested 1 HP !");
+
+  // Nothing to undo is said out loud.
+  game.history = [];
+  applyButton(game, "demo_undo");
+  assert.equal(lines().at(-1), "> Nothing to undo.");
+
+  // Dying says so, after the hit that did it.
   game.hp = 1;
   game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp });
-  assert.equal(statusNote(applyButton(game, "demo_move_3")), "you fell, back at the start");
+  applyButton(game, "demo_move_3");
+  assert.deepEqual(lines().slice(-2), [
+    `> You lost ${MONSTER.damage} HP !`,
+    "> You fell ! Back at the start.",
+  ]);
 });
 
-test("a quiet footer is exactly the gif's coordinate line", () => {
+test("the box shows the last five lines, oldest first", () => {
   const game = clearField(fresh());
-  const plain = fieldEmbed(game).data.footer.text;
-  assert.equal(plain, `x: ${game.x}, y: ${game.y}, area: ${game.area}`);
+  for (let i = 0; i < 12; i += 1) log(game, `line ${i}`);
 
-  const pressed = fieldEmbed(game, undefined, statusNote({ blocked: true })).data.footer.text;
-  assert.equal(pressed, `${plain} · blocked`);
+  const shown = logEmbed(game).toJSON().description.split("\n");
+  assert.equal(shown.length, LOG_LINES);
+  assert.equal(shown[0], "> line 7");
+  assert.equal(shown.at(-1), "> line 11");
+  assert.ok(game.log.length > LOG_LINES, "the history is longer than the view");
+  assert.ok(game.log.length <= 40, "the history is bounded");
+});
+
+test("an empty history still renders something", () => {
+  const box = logEmbed({ log: [] }).toJSON();
+  assert.equal(box.description, "> ...");
+});
+
+test("the footer is nothing but the gif's coordinate line", () => {
+  const game = clearField(fresh());
+  game.terrain[game.y][game.x + 1] = TILE.tree;
+  applyButton(game, "demo_move_3");
+  assert.equal(fieldEmbed(game).data.footer.text, `x: ${game.x}, y: ${game.y}, area: ${game.area}`);
 });
 
 test("the panel id is the message id, not the interaction id", async () => {

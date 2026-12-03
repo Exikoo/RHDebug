@@ -26,6 +26,10 @@ installed discord.js does not expose a command manager.
 │ ...                              │
 │ x: 8, y: 7, area:                │   footer
 └──────────────────────────────────┘
+┌──────────────────────────────────┐
+│ > You woke up on the field.      │   panel 3: the dialogue box
+│ > You lost 1 HP !                │
+└──────────────────────────────────┘
   7   ·   ·   ·         <- the gif's pad; only 1-4 walk for now
   6   ·   1   ·
   5   4   2   3
@@ -110,25 +114,36 @@ The panel is exactly the gif's; the field is a small game.
   it is a "step back", not a rewind.
 - **`/demo reset`** (`!demo reset`) throws the run away and deals a new seed.
 
-## The panel has to talk in one line
+## The dialogue box
 
-There is no message box in the gif, so the only place a click can report back
-is the coordinate line. Walking says nothing — the sprite moving is the
-feedback — but everything else appends a note after it:
+A third panel sits under the field: the original bot's dialogue box, one
+quoted line per thing that happened, on its burnt-orange bar (`#a84300`,
+sampled from the screenshot). It is live — every press can add to it:
 
 ```
-x: 8, y: 7, area:  · blocked
-x: 9, y: 7, area:  · bitten, -1 HP
-x: 9, y: 7, area:  · gnoll slain, -1 HP
-x: 8, y: 7, area:  · rested, +1 HP
-x: 8, y: 7, area:  · stepped back
-x: 8, y: 7, area:  · nothing to undo
-x: 8, y: 7, area:  · you fell, back at the start
+> You wake up on the field.
+> You lost 1 HP !
+> You slew a gnoll !
+> You lost 1 HP !
 ```
 
-Without it a tree, the edge of the field or an empty undo history is
-indistinguishable from a dead button. A press that changes nothing leaves the
-line exactly as the gif has it.
+| Event | Line |
+| --- | --- |
+| a bite | `You lost 1 HP !` |
+| a kill | `You slew a gnoll !` |
+| the rest rule | `You rested 1 HP !` |
+| walking into scenery or an edge | `You cannot walk there !` |
+| `-1` | `You step back.` |
+| `-1` with nothing to undo | `Nothing to undo.` |
+| 0 HP | `You fell ! Back at the start.` |
+
+Walking normally says nothing — the sprite moving is the feedback — and an
+inert cell (5, 6, 7, the blank cells) says nothing either. The box shows the
+last five lines oldest-first; the history behind it is capped at forty, so a
+long session cannot grow it without bound.
+
+The coordinate line stays exactly as the gif has it (`x: 8, y: 7, area: `),
+which is why the feedback lives in the dialogue box instead of the footer.
 
 Only the newest panel is live: opening `/demo` again freezes the old message,
 and pressing it gets a quiet ephemeral "that panel is an old one" instead of
@@ -148,7 +163,7 @@ people fighting over one field.
 | File | What it is |
 | --- | --- |
 | `world.js` | field generation, spawn, vitals, compass, camera, movement, combat, undo |
-| `view.js` | the two embeds and the 4 × 4 pad |
+| `view.js` | the three embeds and the 4 × 4 pad |
 | `handler.js` | button routing (`applyButton` is pure), `/demo` opener and reset |
 | `store.js` | one in-memory game per player, pruned after an hour idle |
 | `index.js` | the client: slash command, prefix command, button listener |
@@ -163,13 +178,14 @@ No database and no profiles: restart the bot and everybody is back on
 npm run test:demo     # node scripts/check-demo.mjs
 ```
 
-32 checks: both panels, the bar maths, the 16 × 7 window with exactly one
+36 checks: both panels, the bar maths, the 16 × 7 window with exactly one
 sprite, the 4 × 4 pad with `-1` and the disabled name plate, the four wired
 digits against the diamond, and the inert cells changing nothing, undo, edge blocking, the camera, per-player
 isolation, idle pruning, the game side — seed stability, the clear spawn ring,
 scenery blocking, monster damage and death, the death respawn, regen and that
 undo never heals or revives — and the feedback: every footer note, a quiet
-footer that is byte-for-byte the gif's line, the old-panel guard (including the
+dialogue box — the quote lines, the five-line window, the colours, and a
+footer that is byte-for-byte the gif's line — the old-panel guard (including the
 interaction-id-versus-message-id case), the name plate and the `/demo`
 registration — guild manager, application manager, the REST fallback for an
 install whose client has no `commands.create`, an unreachable `GUILD_ID`, and

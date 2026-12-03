@@ -55,6 +55,9 @@ export const MONSTER = { hp: 2, damage: 1 };
 /** Every this many steps you catch your breath and heal a point. */
 export const REGEN_STEPS = 12;
 
+/** How many lines the dialogue box shows (it keeps a longer history). */
+export const LOG_LINES = 5;
+
 /** Unicode stand-ins used until the emojis are uploaded (or missing in a guild). */
 export const FALLBACK = {
   grass: "🟩",
@@ -179,6 +182,21 @@ export function generateWorld(seed) {
   return { terrain, monsters };
 }
 
+/**
+ * Adds a line to the dialogue box. The panel shows the last `LOG_LINES`; the
+ * history is only kept long enough to be useful, because this is all in
+ * memory and nobody scrolls back further than a screenful.
+ *
+ * @param {object} game
+ * @param {string} line
+ */
+export function log(game, line) {
+  if (!Array.isArray(game.log)) game.log = [];
+  game.log.push(line);
+  if (game.log.length > 40) game.log.splice(0, game.log.length - 40);
+  return game.log;
+}
+
 /** A brand new game for one user. */
 export function createGame({ userId, name, seed = 20210826 }) {
   const { terrain, monsters } = generateWorld(seed);
@@ -204,6 +222,7 @@ export function createGame({ userId, name, seed = 20210826 }) {
     y: SPAWN.y,
     area: "",
     history: [],
+    log: ["You wake up on the field."],
     startedAt: Date.now(),
   };
 }
@@ -255,6 +274,7 @@ export function move(game, direction) {
   // Off the field or scenery: nothing happens.
   if (tile === null || tile !== TILE.grass) {
     result.blocked = true;
+    log(game, "You cannot walk there !");
     return result;
   }
 
@@ -268,12 +288,16 @@ export function move(game, direction) {
       result.killed = true;
     }
 
+    if (result.killed) log(game, "You slew a gnoll !");
+
     game.hp = Math.max(0, game.hp - MONSTER.damage);
     result.damage = MONSTER.damage;
+    log(game, `You lost ${MONSTER.damage} HP !`);
 
     if (game.hp <= 0) {
       respawn(game);
       result.died = true;
+      log(game, "You fell ! Back at the start.");
     }
     return result;
   }
@@ -289,6 +313,7 @@ export function move(game, direction) {
   if (game.hp < game.maxHp && game.steps % REGEN_STEPS === 0) {
     game.hp += 1;
     result.healed = true;
+    log(game, "You rested 1 HP !");
   }
 
   result.moved = true;
@@ -315,11 +340,15 @@ export function respawn(game) {
  */
 export function undo(game) {
   const previous = game.history.pop();
-  if (!previous) return { moved: false, undone: false, nothingToUndo: true };
+  if (!previous) {
+    log(game, "Nothing to undo.");
+    return { moved: false, undone: false, nothingToUndo: true };
+  }
 
   game.x = clamp(previous.x, WORLD.width);
   game.y = clamp(previous.y, WORLD.height);
   follow(game);
+  log(game, "You step back.");
   return { moved: true, undone: true, nothingToUndo: false };
 }
 

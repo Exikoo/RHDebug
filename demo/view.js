@@ -3,14 +3,27 @@
  *
  * Panel 1  name, HP bar, Mana bar
  * Panel 2  the field, with `x: 8, y: 7, area:` in the footer
+ * Panel 3  the dialogue box: one quoted line per thing that happened
  * Pad      7 . . . / 6 . 1 . / 5 4 2 3 / -1 <tag>
  */
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from "discord.js";
 
-import { DIRECTIONS, FALLBACK, fieldGlyphs, fieldRows, glyph, INERT_DIGITS, VITALS } from "./world.js";
+import {
+  DIRECTIONS,
+  FALLBACK,
+  fieldGlyphs,
+  fieldRows,
+  glyph,
+  INERT_DIGITS,
+  LOG_LINES,
+  VITALS,
+} from "./world.js";
 
 /** Discord's dark panel colour, so the embeds blend with the client. */
 const PANEL = 0x2b2d31;
+
+/** The dialogue box's bar, sampled from the original bot's screenshot. */
+const DIALOGUE = 0xa84300;
 
 /** Zero-width label: the pad's empty cells are still real buttons. */
 const BLANK = "\u200B";
@@ -59,34 +72,26 @@ export function vitalsEmbed(game, bars = barGlyphs()) {
     );
 }
 
-/**
- * One short phrase for what the last press did, or "" when it just walked.
- * The coordinate line is the only place the panel can talk, so a click that
- * changes nothing ("blocked", "nothing to undo") has to say so there —
- * otherwise a press looks like a dead button.
- *
- * @param {object|null} [result]
- * @returns {string}
- */
-export function statusNote(result) {
-  if (!result) return "";
-  if (result.died) return "you fell, back at the start";
-  if (result.killed) return "gnoll slain, -1 HP";
-  if (result.attacked) return `bitten, -${result.damage} HP`;
-  if (result.blocked) return "blocked";
-  if (result.healed) return "rested, +1 HP";
-  if (result.undone) return "stepped back";
-  if (result.nothingToUndo) return "nothing to undo";
-  return "";
-}
-
 /** The field panel; the coordinate line rides in the footer. */
-export function fieldEmbed(game, glyphs = fieldGlyphs(), note = "") {
-  const footer = `x: ${game.x}, y: ${game.y}, area: ${game.area}`;
+export function fieldEmbed(game, glyphs = fieldGlyphs()) {
   return new EmbedBuilder()
     .setColor(PANEL)
     .setDescription(fieldRows(game, glyphs).join("\n"))
-    .setFooter({ text: note ? `${footer} · ${note}` : footer });
+    .setFooter({ text: `x: ${game.x}, y: ${game.y}, area: ${game.area}` });
+}
+
+/**
+ * The dialogue box: the last few things that happened, one quoted line each,
+ * on the original bot's burnt-orange bar. Discord draws the quote bar per
+ * line, which is exactly the look of the screenshot.
+ *
+ * @param {object} game
+ */
+export function logEmbed(game) {
+  const lines = (game.log ?? []).slice(-LOG_LINES);
+  return new EmbedBuilder()
+    .setColor(DIALOGUE)
+    .setDescription(lines.length > 0 ? lines.map((line) => `> ${line}`).join("\n") : "> ...");
 }
 
 /**
@@ -143,9 +148,9 @@ export function padRows(game) {
  * @param {object} game
  * @param {{grass?: string, sprite?: string}} [glyphs]
  */
-export function renderPanel(game, glyphs = fieldGlyphs(), bars = barGlyphs(), note = "") {
+export function renderPanel(game, glyphs = fieldGlyphs(), bars = barGlyphs()) {
   return {
-    embeds: [vitalsEmbed(game, bars), fieldEmbed(game, glyphs, note)],
+    embeds: [vitalsEmbed(game, bars), fieldEmbed(game, glyphs), logEmbed(game)],
     components: padRows(game),
   };
 }

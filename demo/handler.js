@@ -7,7 +7,7 @@
  */
 import { Message } from "discord.js";
 
-import { renderPanel, statusNote } from "./view.js";
+import { renderPanel } from "./view.js";
 import { gameFor, resetGame } from "./store.js";
 import { DIRECTIONS, fieldGlyphs, move, undo } from "./world.js";
 
@@ -98,11 +98,9 @@ export async function handleInteraction(interaction) {
     });
   }
 
-  const result = applyButton(game, interaction.customId);
+  applyButton(game, interaction.customId);
 
-  return interaction.update(
-    renderPanel(game, fieldGlyphs(interaction.client), undefined, statusNote(result)),
-  );
+  return interaction.update(renderPanel(game, fieldGlyphs(interaction.client)));
 }
 
 /**
