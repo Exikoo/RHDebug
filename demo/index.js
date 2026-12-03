@@ -23,23 +23,37 @@ const client = new Client({
   ],
 });
 
+const DEMO_COMMAND = {
+  name: "demo",
+  description: "Open the original prototype screen",
+  options: [
+    {
+      type: 5, // BOOLEAN
+      name: "reset",
+      description: "Throw this run away and deal a new field",
+      required: false,
+    },
+  ],
+};
+
 client.once(Events.ClientReady, async (ready) => {
   console.log(`Demo ready as ${ready.user.tag}`);
 
+  // Guild commands appear at once, global ones can take an hour — so use
+  // GUILD_ID when it is set and the bot is actually in that guild.
+  const guildId = process.env.GUILD_ID?.trim();
+  const guild = guildId ? ready.guilds.cache.get(guildId) : null;
+
   try {
-    await ready.application.commands.create({
-      name: "demo",
-      description: "Open the original prototype screen",
-      options: [
-        {
-          type: 5, // BOOLEAN
-          name: "reset",
-          description: "Throw this run away and deal a new field",
-          required: false,
-        },
-      ],
-    });
-    console.log("Registered /demo");
+    if (guildId && !guild) {
+      console.warn(`GUILD_ID ${guildId} is set but the bot is not in it — registering globally instead.`);
+    }
+    await (guild ?? ready.application.commands).create(DEMO_COMMAND);
+    console.log(
+      guild
+        ? `Registered /demo in ${guild.name} (instant)`
+        : "Registered /demo globally — Discord can take up to an hour to show it. Set GUILD_ID in .env to skip the wait.",
+    );
   } catch (error) {
     console.error("Could not register /demo:", error.message);
   }
