@@ -2,8 +2,8 @@
  * The two panels and the number pad, exactly as they appear in the demo gif.
  *
  * Panel 1  name, HP bar, Mana bar
- * Panel 2  the field, with `x: 8, y: 7, area:` in the footer
- * Panel 3  the dialogue box: one quoted line per thing that happened
+ * Panel 2  the field, then `x: 8, y: 7, area:`, then the dialogue: one
+ *          quoted line per thing that happened
  * Pad      7 . . . / 6 . 1 . / 5 4 2 3 / -1 <tag>
  */
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from "discord.js";
@@ -22,8 +22,6 @@ import {
 /** Discord's dark panel colour, so the embeds blend with the client. */
 const PANEL = 0x2b2d31;
 
-/** The dialogue box's bar, sampled from the original bot's screenshot. */
-const DIALOGUE = 0xa84300;
 
 /** Zero-width label: the pad's empty cells are still real buttons. */
 const BLANK = "\u200B";
@@ -72,29 +70,37 @@ export function vitalsEmbed(game, bars = barGlyphs()) {
     );
 }
 
-/** The field panel; the coordinate line rides in the footer. */
+/** The `x: 8, y: 7, area:` line, exactly as the gif prints it. */
+export function coordinateLine(game) {
+  return `x: ${game.x}, y: ${game.y}, area: ${game.area}`;
+}
+
+/**
+ * The dialogue: the last few things that happened, one quoted line each.
+ * These live in the *field* embed, under the coordinate line — a blockquote
+ * line, which Discord draws with a bar down its left side, like the original
+ * bot's log.
+ *
+ * @param {object} game
+ * @returns {string[]}
+ */
+export function logLines(game) {
+  return (game.log ?? []).slice(-LOG_LINES).map((line) => `> ${line}`);
+}
+
+/**
+ * The field panel: the map, the coordinate line, then the dialogue under it.
+ * No footer — the coordinates belong with the dialogue, not pinned to the
+ * bottom of the embed.
+ */
 export function fieldEmbed(game, glyphs = fieldGlyphs()) {
   return new EmbedBuilder()
     .setColor(PANEL)
-    .setDescription(fieldRows(game, glyphs).join("\n"))
-    .setFooter({ text: `x: ${game.x}, y: ${game.y}, area: ${game.area}` });
+    .setDescription([...fieldRows(game, glyphs), coordinateLine(game), ...logLines(game)].join("\n"));
 }
 
 /**
- * The dialogue box: the last few things that happened, one quoted line each,
- * on the original bot's burnt-orange bar. Discord draws the quote bar per
- * line, which is exactly the look of the screenshot.
- *
- * @param {object} game
- */
-export function logEmbed(game) {
-  const lines = (game.log ?? []).slice(-LOG_LINES);
-  return new EmbedBuilder()
-    .setColor(DIALOGUE)
-    .setDescription(lines.length > 0 ? lines.map((line) => `> ${line}`).join("\n") : "> ...");
-}
-
-/**
+ * A grey secondary button, the only style the pad uses.
  * @param {string} customId
  * @param {string} label
  * @param {object} [options]
@@ -150,7 +156,7 @@ export function padRows(game) {
  */
 export function renderPanel(game, glyphs = fieldGlyphs(), bars = barGlyphs()) {
   return {
-    embeds: [vitalsEmbed(game, bars), fieldEmbed(game, glyphs), logEmbed(game)],
+    embeds: [vitalsEmbed(game, bars), fieldEmbed(game, glyphs)],
     components: padRows(game),
   };
 }

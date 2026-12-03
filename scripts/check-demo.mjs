@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { applyButton, isStalePanel, openPanel, panelMessage, panelOwner } from "../demo/handler.js";
 import { DEMO_COMMAND, registerDemoCommand } from "../demo/register.js";
 import { gameFor, resetGames, pruneGames, IDLE_MS } from "../demo/store.js";
-import { fieldEmbed, logEmbed, PAD_IDS, renderPanel, STARTING_VITALS } from "../demo/view.js";
+import { coordinateLine, fieldEmbed, logLines, PAD_IDS, renderPanel, STARTING_VITALS } from "../demo/view.js";
 import {
   camera,
   createGame,
@@ -192,20 +192,21 @@ test("the field mixes two grass tiles deterministically", () => {
 });
 
 section("panel");
-test("three panels: vitals, the field, the dialogue box", () => {
+test("two panels: vitals, then the field with its dialogue", () => {
   const { embeds } = json(renderPanel(fresh()));
-  assert.equal(embeds.length, 3);
+  assert.equal(embeds.length, 2);
 
-  const [vitals, field, dialogue] = embeds;
+  const [vitals, field] = embeds;
   assert.equal(vitals.description, "**Hamzalopode#7830**");
   assert.deepEqual(
     vitals.fields.map((row) => row.name),
     ["HP: 10/10", "Mana: 6/6"],
   );
-  assert.equal(field.description.split("\n").length, VIEW.height);
-  assert.equal(field.footer.text, "x: 8, y: 7, area: ");
-  assert.equal(dialogue.description, "> You wake up on the field.");
-  assert.equal(dialogue.color, 0xa84300);
+  const lines = field.description.split("\n");
+  assert.equal(lines.length, VIEW.height + 1 + 1, "the map, the coordinate line, one quote");
+  assert.equal(lines[VIEW.height], "x: 8, y: 7, area: ");
+  assert.equal(lines.at(-1), "> You wake up on the field.");
+  assert.equal(field.footer, undefined, "the coordinates are in the description now");
 });
 
 test("bars are one square per point", () => {
@@ -509,79 +510,85 @@ test("the field shows scenery and monsters", () => {
 });
 
 section("dialogue");
-test("the dialogue box is a quoted line per event", () => {
+test("the dialogue sits inside the field embed, under x and y", () => {
   const game = clearField(fresh());
-  const box = logEmbed(game).toJSON();
+  const lines = () => fieldEmbed(game).toJSON().description.split("\n");
 
-  assert.equal(box.color, 0xa84300, "the original bot's burnt-orange bar");
-  assert.equal(box.description, "> You wake up on the field.");
+  // The map, then the coordinate line, then the quotes — in that order.
+  assert.equal(lines().length, VIEW.height + 1 + 1);
+  assert.equal(lines()[VIEW.height], coordinateLine(game));
+  assert.equal(lines()[VIEW.height + 1], "> You wake up on the field.");
+  assert.equal(fieldEmbed(game).toJSON().fields, undefined);
+  assert.equal(fieldEmbed(game).toJSON().footer, undefined);
 
   game.terrain[game.y][game.x + 1] = TILE.tree;
   applyButton(game, "demo_move_3");
-  const afterBlock = logEmbed(game).toJSON().description.split("\n");
-  assert.equal(afterBlock.at(-1), "> You cannot walk there !");
-  for (const line of afterBlock) assert.ok(line.startsWith("> "), `not a quote line: ${line}`);
+  assert.deepEqual(logLines(game), [
+    "> You wake up on the field.",
+    "> You cannot walk there !",
+  ]);
+  for (const line of logLines(game)) assert.ok(line.startsWith("> "), `not a quote: ${line}`);
 
   game.x = 23;
   applyButton(game, "demo_move_3");
-  assert.equal(logEmbed(game).toJSON().description.split("\n").at(-1), "> You cannot walk there !");
+  assert.equal(logLines(game).at(-1), "> You cannot walk there !");
 });
 
-test("the dialogue box follows a fight, a rest, a death and an undo", () => {
+test("the dialogue follows a fight, a rest, a death and an undo", () => {
   const game = clearField(fresh());
-  const lines = () => logEmbed(game).toJSON().description.split("\n");
+  const last = () => logLines(game).at(-1);
 
   game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp });
   applyButton(game, "demo_move_3");
-  assert.equal(lines().at(-1), `> You lost ${MONSTER.damage} HP !`, "a bite is announced");
+  assert.equal(last(), `> You lost ${MONSTER.damage} HP !`, "a bite is announced");
 
   applyButton(game, "demo_move_3");
-  const last = lines().slice(-2);
-  assert.deepEqual(last, ["> You slew a gnoll !", `> You lost ${MONSTER.damage} HP !`]);
+  assert.deepEqual(logLines(game).slice(-2), [
+    "> You slew a gnoll !",
+    `> You lost ${MONSTER.damage} HP !`,
+  ]);
 
-  // Resting after twelve steps is announced once.
   game.hp = 5;
   game.steps = 0;
   for (let i = 0; i < 12; i += 1) applyButton(game, i % 2 === 0 ? "demo_move_3" : "demo_move_4");
-  assert.equal(lines().at(-1), "> You rested 1 HP !");
+  assert.equal(last(), "> You rested 1 HP !");
 
-  // Nothing to undo is said out loud.
   game.history = [];
   applyButton(game, "demo_undo");
-  assert.equal(lines().at(-1), "> Nothing to undo.");
+  assert.equal(last(), "> Nothing to undo.");
 
-  // Dying says so, after the hit that did it.
   game.hp = 1;
   game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp });
   applyButton(game, "demo_move_3");
-  assert.deepEqual(lines().slice(-2), [
+  assert.deepEqual(logLines(game).slice(-2), [
     `> You lost ${MONSTER.damage} HP !`,
     "> You fell ! Back at the start.",
   ]);
 });
 
-test("the box shows the last five lines, oldest first", () => {
+test("the dialogue shows the last five lines, oldest first", () => {
   const game = clearField(fresh());
   for (let i = 0; i < 12; i += 1) log(game, `line ${i}`);
 
-  const shown = logEmbed(game).toJSON().description.split("\n");
+  const shown = logLines(game);
   assert.equal(shown.length, LOG_LINES);
   assert.equal(shown[0], "> line 7");
   assert.equal(shown.at(-1), "> line 11");
   assert.ok(game.log.length > LOG_LINES, "the history is longer than the view");
   assert.ok(game.log.length <= 40, "the history is bounded");
+
+  const lines = fieldEmbed(game).toJSON().description.split("\n");
+  assert.equal(lines.length, VIEW.height + 1 + LOG_LINES, "the map never shrinks");
 });
 
-test("an empty history still renders something", () => {
-  const box = logEmbed({ log: [] }).toJSON();
-  assert.equal(box.description, "> ...");
-});
-
-test("the footer is nothing but the gif's coordinate line", () => {
+test("a game with no history keeps the coordinates", () => {
   const game = clearField(fresh());
-  game.terrain[game.y][game.x + 1] = TILE.tree;
-  applyButton(game, "demo_move_3");
-  assert.equal(fieldEmbed(game).data.footer.text, `x: ${game.x}, y: ${game.y}, area: ${game.area}`);
+  game.log = [];
+  assert.deepEqual(logLines(game), []);
+
+  const lines = fieldEmbed(game).toJSON().description.split("\n");
+  assert.equal(lines.length, VIEW.height + 1);
+  assert.equal(lines.at(-1), coordinateLine(game));
 });
 
 test("the panel id is the message id, not the interaction id", async () => {
