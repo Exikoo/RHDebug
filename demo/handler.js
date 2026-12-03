@@ -9,17 +9,17 @@ import { Message } from "discord.js";
 
 import { renderPanel, statusNote } from "./view.js";
 import { gameFor, resetGame } from "./store.js";
-import { fieldGlyphs, move, undo } from "./world.js";
+import { DIRECTIONS, fieldGlyphs, move, undo } from "./world.js";
 
 const MOVE_PREFIX = "demo_move_";
 const NOOP_PREFIX = "demo_none_";
 
 /**
- * Ids that panels sent before the pad became a number pad still carry: north
- * used to live on a blank cell and was called `demo_move_north`. Old messages
- * keep working instead of going dead.
+ * Ids from the short-lived number-pad layout: `demo_move_north` was the blank
+ * cell above `4`, and `8`/`9` were added for it. Old messages must not throw,
+ * so they resolve to a direction that is not wired up — i.e. nothing happens.
  */
-const LEGACY_DIRECTIONS = { north: "8", blank: "5" };
+const LEGACY_DIRECTIONS = { north: "8", "9": "8", "8": "8" };
 
 /**
  * @param {object} game
@@ -29,7 +29,9 @@ const LEGACY_DIRECTIONS = { north: "8", blank: "5" };
 export function applyButton(game, customId) {
   if (customId.startsWith(MOVE_PREFIX)) {
     const key = customId.slice(MOVE_PREFIX.length);
-    return move(game, LEGACY_DIRECTIONS[key] ?? key);
+    // A digit with no direction behind it (5-7, or 8 from an old panel) is a
+    // deliberate no-op.
+    return move(game, DIRECTIONS[key] ? key : (LEGACY_DIRECTIONS[key] ?? key));
   }
   if (customId === "demo_undo") {
     return undo(game);

@@ -22,29 +22,30 @@ export const SPAWN = { x: 8, y: 7 };
 export const VITALS = { maxHp: 10, maxMana: 6 };
 
 /**
- * The pad is a number pad, so the digits are the compass — exactly as anyone
- * who has played a roguelike reads them:
+ * The pad, exactly as the gif draws it — a 4 x 4 grid where the digits sit in
+ * a diamond and the empty cells belong to the layout:
  *
  * ```text
- *  7 8 9       north-west   north   north-east
- *  4 5 6       west         wait    east
- *  1 2 3       south-west   south   south-east
+ *  7  .  .  .
+ *  6  .  1  .
+ *  5  4  2  3
+ * -1  <name>
  * ```
  *
- * `5` waits where you stand: it costs a step (so it can tick the rest rule)
- * without moving you.
+ * Only `1`-`4` are wired to movement for now (the four the gif walks with).
+ * `5`, `6`, `7` and the three empty cells are inert on purpose until they get
+ * their own job; `-1` steps back. Reading the diamond as a compass: `1` is
+ * north-east, `2` south-east, `3` east, `4` south.
  */
 export const DIRECTIONS = {
-  "7": { dx: -1, dy: -1 },
-  "8": { dx: 0, dy: -1 },
-  "9": { dx: 1, dy: -1 },
-  "4": { dx: -1, dy: 0 },
-  "5": { dx: 0, dy: 0 },
-  "6": { dx: 1, dy: 0 },
-  "1": { dx: -1, dy: 1 },
-  "2": { dx: 0, dy: 1 },
-  "3": { dx: 1, dy: 1 },
+  "1": { dx: 1, dy: -1 },
+  "2": { dx: 1, dy: 1 },
+  "3": { dx: 1, dy: 0 },
+  "4": { dx: 0, dy: 1 },
 };
+
+/** Digits drawn on the pad with nothing behind them yet. */
+export const INERT_DIGITS = ["5", "6", "7"];
 
 /** Terrain. Anything that is not grass stops you. */
 export const TILE = { grass: "grass", tree: "tree", rock: "rock" };
@@ -233,7 +234,7 @@ export function monsterAt(game, x, y) {
  *
  * @returns {{
  *   moved: boolean, blocked: boolean, attacked: boolean, killed: boolean,
- *   damage: number, died: boolean, healed: boolean, waited: boolean
+ *   damage: number, died: boolean, healed: boolean
  * }}
  */
 export function move(game, direction) {
@@ -246,21 +247,8 @@ export function move(game, direction) {
     damage: 0,
     died: false,
     healed: false,
-    waited: false,
   };
   if (!step) return result;
-
-  // 5: stand still and catch your breath. It still counts as a step, so the
-  // rest rule ticks — that is the whole point of the button.
-  if (step.dx === 0 && step.dy === 0) {
-    result.waited = true;
-    game.steps = (game.steps ?? 0) + 1;
-    if (game.hp < game.maxHp && game.steps % REGEN_STEPS === 0) {
-      game.hp += 1;
-      result.healed = true;
-    }
-    return result;
-  }
 
   const nextX = game.x + step.dx;
   const nextY = game.y + step.dy;

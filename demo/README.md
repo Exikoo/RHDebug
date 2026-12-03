@@ -26,9 +26,9 @@ installed discord.js does not expose a command manager.
 │ ...                              │
 │ x: 8, y: 7, area:                │   footer
 └──────────────────────────────────┘
-  7   8   9             <- the number pad *is* the compass
-  4   5   6
-  1   2   3
+  7   ·   ·   ·         <- the gif's pad; only 1-4 walk for now
+  6   ·   1   ·
+  5   4   2   3
   -1  Hamzalopode#7830
 ```
 
@@ -63,24 +63,24 @@ screen never breaks.
 
 ## How the pad moves you
 
-The pad is a number pad, so the digits mean what they always mean:
-
-```text
-7 8 9     north-west   north   north-east
-4 5 6     west         wait    east
-1 2 3     south-west   south   south-east
-```
+The pad is the gif's 4 × 4 diamond. Of the digits, **only 1, 2, 3 and 4 are
+wired to movement for now** — the rest answer a press with nothing, exactly as
+asked, until they get a job:
 
 | Button | |
 | --- | --- |
-| `7` `8` `9` `4` `6` `1` `2` `3` | walk one tile in that direction |
-| `5` | wait — no step, but it still counts as one for the rest rule |
+| `3` | east |
+| `4` | south |
+| `1` | north-east |
+| `2` | south-east |
+| `5` `6` `7` | drawn, inert |
+| the three blank cells | layout only, inert |
 | `-1` | step back one move |
 | name plate | disabled, just a label |
 
-Every button does something: there are no spare cells to press by mistake.
-(`-1` is the gif's own undo, and panels opened before the pad changed still
-work — the old blank-cell north is read as `8`.)
+An inert press changes nothing — no step, no undo entry, no footer note. An
+old panel from the short-lived number-pad layout still resolves its ids (the
+old `demo_move_north`, `8` and `9`) without throwing; they are simply inert too.
 
 The field is 24 × 14 tiles shown through a 16 × 7 window. The window only
 slides when you reach its edge, so a step is always visible.
@@ -116,7 +116,6 @@ x: 8, y: 7, area:  · blocked
 x: 9, y: 7, area:  · bitten, -1 HP
 x: 9, y: 7, area:  · gnoll slain, -1 HP
 x: 8, y: 7, area:  · rested, +1 HP
-x: 8, y: 7, area:  · waiting
 x: 8, y: 7, area:  · stepped back
 x: 8, y: 7, area:  · nothing to undo
 x: 8, y: 7, area:  · you fell, back at the start
@@ -144,7 +143,7 @@ people fighting over one field.
 | File | What it is |
 | --- | --- |
 | `world.js` | field generation, spawn, vitals, compass, camera, movement, combat, undo |
-| `view.js` | the two embeds and the number pad |
+| `view.js` | the two embeds and the 4 × 4 pad |
 | `handler.js` | button routing (`applyButton` is pure), `/demo` opener and reset |
 | `store.js` | one in-memory game per player, pruned after an hour idle |
 | `index.js` | the client: slash command, prefix command, button listener |
@@ -159,9 +158,9 @@ No database and no profiles: restart the bot and everybody is back on
 npm run test:demo     # node scripts/check-demo.mjs
 ```
 
-34 checks: both panels, the bar maths, the 16 × 7 window with exactly one
-sprite, the number pad with `5`, `-1` and the disabled name plate, all eight
-digits against the compass, undo, edge blocking, the camera, per-player
+32 checks: both panels, the bar maths, the 16 × 7 window with exactly one
+sprite, the 4 × 4 pad with `-1` and the disabled name plate, the four wired
+digits against the diamond, and the inert cells changing nothing, undo, edge blocking, the camera, per-player
 isolation, idle pruning, the game side — seed stability, the clear spawn ring,
 scenery blocking, monster damage and death, the death respawn, regen and that
 undo never heals or revives — and the feedback: every footer note, a quiet

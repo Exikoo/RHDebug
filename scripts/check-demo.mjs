@@ -200,17 +200,17 @@ test("the field is a 16 x 7 window with the sprite on it", () => {
 });
 
 section("pad");
-test("the pad is a number pad: the digit is the direction", () => {
+test("the pad is the gif's 4 x 4 diamond", () => {
   const rows = json(renderPanel(fresh())).components;
   assert.deepEqual(
     rows.map((row) => row.length),
-    [3, 3, 3, 2],
+    [4, 4, 4, 2],
   );
   const labels = rows.map((row) => row.map((button) => button.label));
   assert.deepEqual(labels, [
-    ["7", "8", "9"],
-    ["4", "5", "6"],
-    ["1", "2", "3"],
+    ["7", "\u200B", "\u200B", "\u200B"],
+    ["6", "\u200B", "1", "\u200B"],
+    ["5", "4", "2", "3"],
     ["-1", "Hamzalopode#7830"],
   ]);
   assert.equal(rows[3][1].disabled, true, "the name plate is not a button you can press");
@@ -232,76 +232,46 @@ test("every pad id is handled", () => {
 });
 
 section("movement");
-test("6 walks east, 4 walks west, 8 walks north — no surprises", () => {
-  let game = clearField(fresh());
-  applyButton(game, "demo_move_6");
-  assert.deepEqual([game.x, game.y], [SPAWN.x + 1, SPAWN.y]);
-
-  game = clearField(fresh());
-  applyButton(game, "demo_move_4");
-  assert.deepEqual([game.x, game.y], [SPAWN.x - 1, SPAWN.y]);
-
-  game = clearField(fresh());
-  applyButton(game, "demo_move_8");
-  assert.deepEqual([game.x, game.y], [SPAWN.x, SPAWN.y - 1]);
-
-  game = clearField(fresh());
-  applyButton(game, "demo_move_2");
-  assert.deepEqual([game.x, game.y], [SPAWN.x, SPAWN.y + 1]);
-});
-
-test("all eight digits line up with the number pad", () => {
-  const map = {
-    demo_move_7: [-1, -1],
-    demo_move_8: [0, -1],
-    demo_move_9: [1, -1],
-    demo_move_4: [-1, 0],
-    demo_move_6: [1, 0],
-    demo_move_1: [-1, 1],
-    demo_move_2: [0, 1],
-    demo_move_3: [1, 1],
+test("only 1, 2, 3 and 4 move the player", () => {
+  const expected = {
+    demo_move_1: [1, -1],
+    demo_move_2: [1, 1],
+    demo_move_3: [1, 0],
+    demo_move_4: [0, 1],
   };
-
-  for (const [id, [dx, dy]] of Object.entries(map)) {
+  for (const [id, [dx, dy]] of Object.entries(expected)) {
     const game = clearField(fresh());
     applyButton(game, id);
-    assert.deepEqual(
-      [game.x - SPAWN.x, game.y - SPAWN.y],
-      [dx, dy],
-      `${id} walked the wrong way`,
-    );
+    assert.deepEqual([game.x - SPAWN.x, game.y - SPAWN.y], [dx, dy], `${id} walked the wrong way`);
+  }
+
+  // The rest of the pad answers a press with nothing at all.
+  for (const id of ["demo_move_5", "demo_move_6", "demo_move_7", "demo_none_a", "demo_none_b", "demo_none_c", "demo_none_d", "demo_none_e"]) {
+    const game = clearField(fresh());
+    const before = { x: game.x, y: game.y, steps: game.steps, hp: game.hp };
+    const result = applyButton(game, id);
+    assert.deepEqual([game.x, game.y], [before.x, before.y], `${id} moved the player`);
+    assert.equal(game.steps, before.steps, `${id} counted as a step`);
+    assert.equal(game.history.length, 0, `${id} became undoable`);
+    assert.equal(result.moved, false, `${id} reported a move`);
+    assert.equal(result.blocked, false, `${id} reported a block`);
   }
 });
 
-test("5 waits where you stand", () => {
+test("an old number-pad id does nothing instead of throwing", () => {
   const game = clearField(fresh());
-  const before = { x: game.x, y: game.y, steps: game.steps };
-
-  const result = applyButton(game, "demo_move_5");
-  assert.equal(result.waited, true);
+  const result = applyButton(game, "demo_move_north");
+  assert.deepEqual([game.x, game.y], [SPAWN.x, SPAWN.y]);
   assert.equal(result.moved, false);
-  assert.deepEqual([game.x, game.y], [before.x, before.y], "5 must not move you");
-  assert.equal(game.steps, before.steps + 1, "waiting still counts as a step");
-  assert.equal(game.history.length, 0, "waiting is not an undoable move");
-  assert.equal(statusNote(result), "waiting");
-
-  // Twelve waits rest you, exactly like twelve steps.
-  game.hp = 5;
-  for (let i = 0; i < 11; i += 1) applyButton(game, "demo_move_5");
-  assert.equal(game.hp, 6, "the twelfth wait should have healed a point");
-});
-
-test("a panel from before the number pad still walks", () => {
-  const game = clearField(fresh());
-  applyButton(game, "demo_move_north"); // what the old blank cell sent
-  assert.deepEqual([game.x, game.y], [SPAWN.x, SPAWN.y - 1]);
+  applyButton(game, "demo_move_8");
+  assert.deepEqual([game.x, game.y], [SPAWN.x, SPAWN.y]);
 });
 
 test("-1 steps back one move", () => {
   // The demo always opens on the spawn tile, so walk back to it.
   const game = clearField(fresh());
-  move(game, "6");
-  move(game, "2");
+  move(game, "3");
+  move(game, "4");
   undo(game);
   assert.deepEqual([game.x, game.y], [SPAWN.x + 1, SPAWN.y]);
   undo(game);
@@ -315,7 +285,7 @@ test("the field edges block instead of wrapping", () => {
   const game = clearField(fresh());
   game.x = 0;
   game.y = 0;
-  assert.equal(move(game, "7").blocked, true);
+  assert.equal(move(game, "1").blocked, true, "north-east off the top edge");
   assert.deepEqual([game.x, game.y], [0, 0]);
 
   game.x = WORLD.width - 1;
@@ -328,21 +298,18 @@ test("the window slides only when the player reaches its edge", () => {
   const game = clearField(fresh());
   assert.deepEqual(camera(game), { x: SPAWN.x - 8, y: SPAWN.y - 3 });
 
-  // Eight steps east: the player ends on the window's last column and the
+  // Nine steps east: the player ends on the window's last column and the
   // window moves with them.
-  for (let step = 0; step < 9; step += 1) applyButton(game, "demo_move_6");
+  for (let step = 0; step < 9; step += 1) applyButton(game, "demo_move_3");
   assert.equal(game.x, SPAWN.x + 9);
   assert.equal(camera(game).x, game.x - VIEW.width + 1);
 
-  // Walking back west keeps the window where it is until the player hits
-  // its left edge, then it drags along.
+  // Stepping back west (the only west there is, now that 6 is inert) leaves
+  // the window parked — it does not recentre on the player.
   const parked = camera(game).x;
-  for (let step = 0; step < 9; step += 1) applyButton(game, "demo_move_4");
+  for (let step = 0; step < 9; step += 1) applyButton(game, "demo_undo");
   assert.equal(game.x, SPAWN.x);
   assert.equal(camera(game).x, parked, "the window should not recentre");
-
-  for (let step = 0; step < 8; step += 1) applyButton(game, "demo_move_4");
-  assert.equal(camera(game).x, game.x, "the window follows at the left edge");
 
   // And it never leaves the world.
   const corner = fresh();
@@ -398,13 +365,13 @@ test("trees and boulders stop you", () => {
   const game = clearField(fresh());
   game.terrain[game.y][game.x + 1] = TILE.tree;
 
-  const result = move(game, "6");
+  const result = move(game, "3");
   assert.equal(result.blocked, true);
   assert.equal(result.moved, false);
   assert.deepEqual([game.x, game.y], [SPAWN.x, SPAWN.y]);
 
   game.terrain[game.y][game.x + 1] = TILE.rock;
-  assert.equal(move(game, "6").blocked, true);
+  assert.equal(move(game, "3").blocked, true);
 });
 
 test("bumping a monster hits it, and it hits back", () => {
@@ -412,20 +379,20 @@ test("bumping a monster hits it, and it hits back", () => {
   const target = { x: game.x + 1, y: game.y };
   game.monsters.set(`${target.x},${target.y}`, { hp: MONSTER.hp });
 
-  const first = move(game, "6");
+  const first = move(game, "3");
   assert.equal(first.attacked, true);
   assert.equal(first.moved, false, "attacking must not walk into the square");
   assert.equal(monsterAt(game, target.x, target.y).hp, MONSTER.hp - 1);
   assert.equal(game.hp, game.maxHp - MONSTER.damage);
   assert.deepEqual([game.x, game.y], [SPAWN.x, SPAWN.y]);
 
-  const second = move(game, "6");
+  const second = move(game, "3");
   assert.equal(second.killed, true);
   assert.equal(monsterAt(game, target.x, target.y), null, "the monster should be gone");
   assert.equal(game.hp, game.maxHp - 2 * MONSTER.damage);
 
   // The square it stood on is walkable now.
-  const third = move(game, "6");
+  const third = move(game, "3");
   assert.equal(third.moved, true);
   assert.equal(game.x, target.x);
 });
@@ -439,7 +406,7 @@ test("losing all HP sends you back to the spawn, healed", () => {
   game.hp = MONSTER.damage;
   game.monsters.set("4,3", { hp: MONSTER.hp });
 
-  const result = move(game, "6");
+  const result = move(game, "3");
   assert.equal(result.attacked, true);
   assert.equal(result.died, true);
   assert.deepEqual([game.x, game.y], [SPAWN.x, SPAWN.y]);
@@ -459,7 +426,7 @@ test("walking rests you one point every twelve steps", () => {
   let healed = 0;
   for (let step = 0; step < 24; step += 1) {
     // Walk a lap so the camera never matters.
-    const result = move(game, step % 2 === 0 ? "6" : "4");
+    const result = move(game, step % 2 === 0 ? "4" : "1");
     if (result.healed) healed += 1;
   }
 
@@ -467,17 +434,17 @@ test("walking rests you one point every twelve steps", () => {
   assert.equal(game.hp, 6);
 
   game.hp = game.maxHp;
-  const result = move(game, "6");
+  const result = move(game, "3");
   assert.equal(result.healed, false, "a full player cannot heal past the cap");
 });
 
 test("undo moves you back but does not heal or revive", () => {
   const game = clearField(fresh());
   game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp });
-  move(game, "6"); // fight, take a hit
+  move(game, "3"); // fight, take a hit
   const hpAfterFight = game.hp;
 
-  move(game, "4"); // step away
+  move(game, "4"); // step south, away
   undo(game); // back east
 
   assert.equal(game.hp, hpAfterFight, "undo healed the player");
@@ -504,12 +471,12 @@ test("a press that changes nothing still says something in the footer", () => {
 
   // Blocked: walking into scenery.
   game.terrain[game.y][game.x + 1] = TILE.tree;
-  const blocked = applyButton(game, "demo_move_6");
+  const blocked = applyButton(game, "demo_move_3");
   assert.equal(statusNote(blocked), "blocked");
 
   // Blocked: the edge of the field.
   game.x = 23;
-  assert.equal(statusNote(applyButton(game, "demo_move_6")), "blocked");
+  assert.equal(statusNote(applyButton(game, "demo_move_3")), "blocked");
 
   // Nothing left to undo.
   game.history = [];
@@ -521,23 +488,23 @@ test("a press that changes nothing still says something in the footer", () => {
 
   // Walking normally stays quiet too: the sprite move is the feedback.
   const game2 = clearField(fresh());
-  assert.equal(statusNote(applyButton(game2, "demo_move_6")), "");
+  assert.equal(statusNote(applyButton(game2, "demo_move_3")), "");
 });
 
 test("the footer notes the fight", () => {
   const game = clearField(fresh());
   game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp + 1 });
 
-  const bitten = applyButton(game, "demo_move_6");
+  const bitten = applyButton(game, "demo_move_3");
   assert.equal(bitten.killed, false);
   assert.equal(statusNote(bitten), `bitten, -${MONSTER.damage} HP`);
 
   game.monsters.set(`${game.x + 1},${game.y}`, { hp: 1 });
-  assert.equal(statusNote(applyButton(game, "demo_move_6")), "gnoll slain, -1 HP");
+  assert.equal(statusNote(applyButton(game, "demo_move_3")), "gnoll slain, -1 HP");
 
   game.hp = 1;
   game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp });
-  assert.equal(statusNote(applyButton(game, "demo_move_6")), "you fell, back at the start");
+  assert.equal(statusNote(applyButton(game, "demo_move_3")), "you fell, back at the start");
 });
 
 test("a quiet footer is exactly the gif's coordinate line", () => {
