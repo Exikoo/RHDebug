@@ -28,6 +28,22 @@ export function gameFor({ userId, name }) {
   return game;
 }
 
+/**
+ * Throws a game away and deals a fresh one (same name, new seed).
+ * @param {{userId: string, name: string, seed?: number}} player
+ */
+export function resetGame({ userId, name, seed }) {
+  games.delete(userId);
+  const game = gameFor({ userId, name });
+  if (seed !== undefined) {
+    game.seed = seed;
+    const fresh = createGame({ userId, name, seed });
+    Object.assign(game, fresh, { lastSeen: Date.now() });
+  }
+  game.history = [];
+  return game;
+}
+
 /** Forgets every game that has been idle for too long. */
 export function pruneGames(now = Date.now()) {
   let removed = 0;

@@ -6,7 +6,7 @@
  * uses.
  */
 import { renderPanel } from "./view.js";
-import { gameFor } from "./store.js";
+import { gameFor, resetGame } from "./store.js";
 import { fieldGlyphs, move, undo } from "./world.js";
 
 const MOVE_PREFIX = "demo_move_";
@@ -51,15 +51,16 @@ export async function handleInteraction(interaction) {
 
 /**
  * Opens (or re-opens) the panel — used by both `/demo` and `!demo`.
+ * `reset` throws the current run away and deals a new field.
+ *
  * @param {import("discord.js").Interaction|import("discord.js").Message} source
  * @param {{reply: Function}} target
+ * @param {{reset?: boolean}} [options]
  */
-export async function openPanel(source, target) {
+export async function openPanel(source, target, { reset = false } = {}) {
   const user = source.user ?? source.author;
-  const game = gameFor({
-    userId: user.id,
-    name: user.tag ?? user.username,
-  });
+  const player = { userId: user.id, name: user.tag ?? user.username };
+  const game = reset ? resetGame(player) : gameFor(player);
 
   return target.reply(renderPanel(game, fieldGlyphs(source.client)));
 }

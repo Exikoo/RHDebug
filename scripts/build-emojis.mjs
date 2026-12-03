@@ -28,6 +28,8 @@ const COPIES = [
   // demo screen
   ["dngn/floor/grass/grass0.png", "demo_grass_1", "grass, the field's base tile"],
   ["dngn/floor/grass/grass-dark0.png", "demo_grass_2", "darker grass, the field's speckle"],
+  ["dngn/trees/tree1.png", "demo_tree", "tree, the field's scenery"],
+  ["mon/humanoids/gnoll.png", "demo_monster", "the monster you bump into"],
   ["player/base/human_m.png", "demo_player", "the walking sprite"],
   // map tiles that were still unicode
   ["item/misc/misc_stone.png", "tile_rock", "boulder on the plain"],

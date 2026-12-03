@@ -1,7 +1,7 @@
 # Emojis to upload
 
-49 names, and **every one of them now has art on disk** — `npm run build:emojis`
-rebuilds the 21 tileset-derived ones, so `/emojis upload` has nothing to skip.
+51 names, and **every one of them now has art on disk** — `npm run build:emojis`
+rebuilds the tileset-derived ones, so `/emojis upload` has nothing to skip.
 
 Three sets, all generated from `tileset/` (or drawn as UI chrome) and named
 `slot_*` / `talent_*` / chrome names, so the code finds them without any extra

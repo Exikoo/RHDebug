@@ -178,7 +178,11 @@ await test("every configured emoji has art, so the run reports no missing PNGs",
 
   const content = interaction.last.content;
   assert.ok(!content.includes("no PNG in docs/emojis"), "some emoji has no PNG on disk");
-  assert.ok(/PNGs found in docs\/emojis: 49\/49/.test(content), "the count is wrong");
+  const total = allEmojiNames().length;
+  assert.ok(
+    content.includes(`PNGs found in docs/emojis: ${total}/${total}`),
+    `expected every one of the ${total} names to have a PNG`,
+  );
   assert.ok(content.includes("Game emojis"), "no summary line");
 });
 

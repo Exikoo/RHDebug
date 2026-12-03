@@ -44,9 +44,21 @@ export const DIRECTIONS = {
   "3": { dx: 1, dy: 0 },
 };
 
+/** Terrain. Anything that is not grass stops you. */
+export const TILE = { grass: "grass", tree: "tree", rock: "rock" };
+
+/** A monster takes this many hits and bites for this much per bump. */
+export const MONSTER = { hp: 2, damage: 1 };
+
+/** Every this many steps you catch your breath and heal a point. */
+export const REGEN_STEPS = 12;
+
 /** Unicode stand-ins used until the emojis are uploaded (or missing in a guild). */
 export const FALLBACK = {
   grass: "🟩",
+  tree: "🌲",
+  rock: "🪨",
+  monster: "👹",
   sprite: "🧍",
   hpFull: "🟥",
   hpEmpty: "⬛",
@@ -84,6 +96,9 @@ export function fieldGlyphs(client = null) {
   return {
     grass: glyph("demo_grass_1", FALLBACK.grass, client),
     grassDark: glyph("demo_grass_2", FALLBACK.grass, client),
+    tree: glyph("demo_tree", FALLBACK.tree, client),
+    rock: glyph("tile_rock", FALLBACK.rock, client),
+    monster: glyph("demo_monster", FALLBACK.monster, client),
     sprite: glyph("demo_player", FALLBACK.sprite, client),
   };
 }
@@ -102,17 +117,84 @@ export function grassAt(x, y) {
   return noise - Math.floor(noise) < 0.18 ? "grassDark" : "grass";
 }
 
+/**
+ * Small deterministic PRNG (mulberry32): the same seed always grows the same
+ * field, so a player's world is stable between renders and a test can ask
+ * for an exact layout.
+ * @param {number} seed
+ * @returns {() => number}
+ */
+export function makeRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** True for the spawn square and its eight neighbours: always left clear. */
+function nearSpawn(x, y) {
+  return Math.max(Math.abs(x - SPAWN.x), Math.abs(y - SPAWN.y)) <= 1;
+}
+
+/**
+ * Grows a field: mostly grass, with trees, boulders and a few monsters.
+ * The spawn square and its neighbours stay clear so you can never start
+ * boxed in.
+ *
+ * @param {number} seed
+ * @returns {{terrain: string[][], monsters: Map<string, {hp: number}>}}
+ */
+export function generateWorld(seed) {
+  const random = makeRandom(seed);
+  const terrain = [];
+  const monsters = new Map();
+
+  for (let y = 0; y < WORLD.height; y += 1) {
+    const row = [];
+    for (let x = 0; x < WORLD.width; x += 1) {
+      if (nearSpawn(x, y)) {
+        row.push(TILE.grass);
+        continue;
+      }
+
+      // Scenery first, then monsters on whatever ground is left open.
+      const scenery = random();
+      let tile = TILE.grass;
+      if (scenery < 0.07) tile = TILE.tree;
+      else if (scenery < 0.1) tile = TILE.rock;
+
+      row.push(tile);
+
+      if (tile === TILE.grass && random() < 0.03) {
+        monsters.set(`${x},${y}`, { hp: MONSTER.hp });
+      }
+    }
+    terrain.push(row);
+  }
+
+  return { terrain, monsters };
+}
+
 /** A brand new game for one user. */
-export function createGame({ userId, name }) {
+export function createGame({ userId, name, seed = 20210826 }) {
+  const { terrain, monsters } = generateWorld(seed);
+
   return {
     userId,
     name,
+    seed,
+    terrain,
+    monsters,
     // The window slides only when the player reaches its edge, so walking
     // is always visible on screen.
     camera: {
       x: Math.min(Math.max(0, SPAWN.x - Math.floor(VIEW.width / 2)), WORLD.width - VIEW.width),
       y: Math.min(Math.max(0, SPAWN.y - Math.floor(VIEW.height / 2)), WORLD.height - VIEW.height),
     },
+    steps: 0,
     hp: VITALS.maxHp,
     maxHp: VITALS.maxHp,
     mana: VITALS.maxMana,
@@ -130,20 +212,70 @@ function clamp(value, max) {
   return Math.min(Math.max(0, value), max - 1);
 }
 
+/** What is standing on a square. */
+export function tileAt(game, x, y) {
+  if (x < 0 || y < 0 || x >= WORLD.width || y >= WORLD.height) return null;
+  return game.terrain?.[y]?.[x] ?? TILE.grass;
+}
+
+/** The monster on a square, if any. */
+export function monsterAt(game, x, y) {
+  return game.monsters?.get(`${x},${y}`) ?? null;
+}
+
 /**
- * Walks one step in a compass direction.
- * @returns {{moved: boolean, blocked: boolean}}
+ * Walks one step in a compass direction, or fights whatever is standing
+ * there. Bumping a monster is an attack: it loses a hit point and bites back
+ * for `MONSTER.damage`. At 0 HP the player wakes up on the spawn square with
+ * full health, exactly like the panel implies.
+ *
+ * @returns {{
+ *   moved: boolean, blocked: boolean, attacked: boolean, killed: boolean,
+ *   damage: number, died: boolean, healed: boolean
+ * }}
  */
 export function move(game, direction) {
   const step = DIRECTIONS[direction];
-  if (!step) return { moved: false, blocked: false };
+  const result = {
+    moved: false,
+    blocked: false,
+    attacked: false,
+    killed: false,
+    damage: 0,
+    died: false,
+    healed: false,
+  };
+  if (!step) return result;
 
   const nextX = game.x + step.dx;
   const nextY = game.y + step.dy;
-  const blocked =
-    nextX < 0 || nextY < 0 || nextX >= WORLD.width || nextY >= WORLD.height;
+  const tile = tileAt(game, nextX, nextY);
 
-  if (blocked) return { moved: false, blocked: true };
+  // Off the field or scenery: nothing happens.
+  if (tile === null || tile !== TILE.grass) {
+    result.blocked = true;
+    return result;
+  }
+
+  const monster = monsterAt(game, nextX, nextY);
+  if (monster) {
+    result.attacked = true;
+    monster.hp -= 1;
+
+    if (monster.hp <= 0) {
+      game.monsters.delete(`${nextX},${nextY}`);
+      result.killed = true;
+    }
+
+    game.hp = Math.max(0, game.hp - MONSTER.damage);
+    result.damage = MONSTER.damage;
+
+    if (game.hp <= 0) {
+      respawn(game);
+      result.died = true;
+    }
+    return result;
+  }
 
   game.history.push({ x: game.x, y: game.y });
   if (game.history.length > 200) game.history.shift();
@@ -151,11 +283,33 @@ export function move(game, direction) {
   game.y = nextY;
   follow(game);
 
-  return { moved: true, blocked: false };
+  // Walking rests you: one point back every REGEN_STEPS steps.
+  game.steps = (game.steps ?? 0) + 1;
+  if (game.hp < game.maxHp && game.steps % REGEN_STEPS === 0) {
+    game.hp += 1;
+    result.healed = true;
+  }
+
+  result.moved = true;
+  return result;
+}
+
+/** Back to the spawn square, healed, looking at the middle of the field. */
+export function respawn(game) {
+  game.x = SPAWN.x;
+  game.y = SPAWN.y;
+  game.hp = game.maxHp;
+  game.history = [];
+  game.steps = 0;
+  game.camera = {
+    x: Math.min(Math.max(0, SPAWN.x - Math.floor(VIEW.width / 2)), WORLD.width - VIEW.width),
+    y: Math.min(Math.max(0, SPAWN.y - Math.floor(VIEW.height / 2)), WORLD.height - VIEW.height),
+  };
 }
 
 /**
- * The `-1` button: back to where you were.
+ * The `-1` button: back to where you were. It only moves you — damage stays
+ * taken, monsters stay dead.
  * @returns {{moved: boolean}}
  */
 export function undo(game) {
@@ -204,10 +358,20 @@ export function fieldRows(game, glyphs = fieldGlyphs()) {
     for (let column = 0; column < VIEW.width; column += 1) {
       const x = view.x + column;
       const y = view.y + row;
-      line +=
-        x === game.x && y === game.y
-          ? glyphs.sprite ?? FALLBACK.sprite
-          : glyphs[grassAt(x, y)] ?? FALLBACK.grass;
+
+      if (x === game.x && y === game.y) {
+        line += glyphs.sprite ?? FALLBACK.sprite;
+        continue;
+      }
+      if (monsterAt(game, x, y)) {
+        line += glyphs.monster ?? FALLBACK.monster;
+        continue;
+      }
+
+      const tile = tileAt(game, x, y);
+      if (tile === TILE.tree) line += glyphs.tree ?? FALLBACK.tree;
+      else if (tile === TILE.rock) line += glyphs.rock ?? FALLBACK.rock;
+      else line += glyphs[grassAt(x, y)] ?? FALLBACK.grass;
     }
     rows.push(line);
   }

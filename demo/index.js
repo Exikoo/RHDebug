@@ -30,6 +30,14 @@ client.once(Events.ClientReady, async (ready) => {
     await ready.application.commands.create({
       name: "demo",
       description: "Open the original prototype screen",
+      options: [
+        {
+          type: 5, // BOOLEAN
+          name: "reset",
+          description: "Throw this run away and deal a new field",
+          required: false,
+        },
+      ],
     });
     console.log("Registered /demo");
   } catch (error) {
@@ -40,7 +48,9 @@ client.once(Events.ClientReady, async (ready) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
     if (interaction.isChatInputCommand() && interaction.commandName === "demo") {
-      return openPanel(interaction, interaction);
+      return openPanel(interaction, interaction, {
+        reset: interaction.options.getBoolean("reset") ?? false,
+      });
     }
     if (interaction.isButton() && interaction.customId.startsWith("demo_")) {
       return handleInteraction(interaction);
@@ -57,8 +67,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot) return;
-  if (!message.content.toLowerCase().startsWith(PREFIX)) return;
-  return openPanel(message, message);
+
+  const content = message.content.trim().toLowerCase();
+  if (content !== PREFIX && !content.startsWith(`${PREFIX} `)) return;
+
+  return openPanel(message, message, { reset: content.split(/\s+/)[1] === "reset" });
 });
 
 // Idle games are dropped once an hour.

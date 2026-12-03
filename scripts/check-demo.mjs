@@ -14,16 +14,21 @@ import {
   FALLBACK,
   fieldGlyphs,
   fieldRows,
+  generateWorld,
   glyph,
   grassAt,
+  MONSTER,
+  monsterAt,
   move,
   SPAWN,
+  TILE,
+  tileAt,
   undo,
   VIEW,
   WORLD,
 } from "../demo/world.js";
 import { barGlyphs } from "../demo/view.js";
-import { allEmojiNames, EMOJI_GROUPS, pendingEmojis } from "../config/emojiIds.js";
+import { allEmojiNames, EMOJI_GROUPS, emojiId, pendingEmojis } from "../config/emojiIds.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -40,6 +45,15 @@ const test = (name, fn) => {
 };
 
 const fresh = () => createGame({ userId: "u1", name: "Hamzalopode#7830" });
+
+/** Wipe the scenery so a movement test is about movement, not luck. */
+function clearField(game) {
+  game.terrain = Array.from({ length: WORLD.height }, () =>
+    Array.from({ length: WORLD.width }, () => TILE.grass),
+  );
+  game.monsters.clear();
+  return game;
+}
 const json = (frame) => ({
   embeds: frame.embeds.map((embed) => embed.toJSON()),
   components: frame.components.map((row) => row.toJSON().components),
@@ -51,6 +65,8 @@ test("the demo emojis are registered and their PNGs exist", () => {
   assert.deepEqual(names, [
     "demo_grass_1",
     "demo_grass_2",
+    "demo_tree",
+    "demo_monster",
     "demo_player",
     "bar_hp",
     "bar_hp_empty",
@@ -69,9 +85,13 @@ test("the demo emojis are registered and their PNGs exist", () => {
     assert.equal(header.readUInt32BE(20), 128, `${name}.png is not 128 tall`);
   }
 
-  // Nothing is uploaded yet, so every one of them is still pending.
+  // Names are either uploaded (a snowflake is configured) or still waiting for
+  // `/emojis upload` — both are fine, an uploaded one just is not pending.
   const pending = pendingEmojis();
-  for (const name of names) assert.ok(pending.includes(name), `${name} should be pending`);
+  for (const name of names) {
+    if (emojiId(name)) assert.ok(!pending.includes(name), `${name} is uploaded but still pending`);
+    else assert.ok(pending.includes(name), `${name} has no id and should be pending`);
+  }
 });
 
 test("the field and bars use the configured emoji, not the fallback", () => {
@@ -193,15 +213,15 @@ test("every pad id is handled", () => {
 
 console.log("\nmovement");
 test("3 walks east, 6 walks west, the blank cell walks north", () => {
-  let game = fresh();
+  let game = clearField(fresh());
   applyButton(game, "demo_move_3");
   assert.deepEqual([game.x, game.y], [SPAWN.x + 1, SPAWN.y]);
 
-  game = fresh();
+  game = clearField(fresh());
   applyButton(game, "demo_move_6");
   assert.deepEqual([game.x, game.y], [SPAWN.x - 1, SPAWN.y]);
 
-  game = fresh();
+  game = clearField(fresh());
   applyButton(game, "demo_move_north");
   assert.deepEqual([game.x, game.y], [SPAWN.x, SPAWN.y - 1]);
 });
@@ -219,7 +239,7 @@ test("all eight directions line up with the pad layout", () => {
   };
 
   for (const [id, [dx, dy]] of Object.entries(map)) {
-    const game = fresh();
+    const game = clearField(fresh());
     applyButton(game, id);
     assert.deepEqual(
       [game.x - SPAWN.x, game.y - SPAWN.y],
@@ -231,7 +251,7 @@ test("all eight directions line up with the pad layout", () => {
 
 test("-1 steps back one move", () => {
   // The demo always opens on the spawn tile, so walk back to it.
-  const game = fresh();
+  const game = clearField(fresh());
   move(game, "3");
   move(game, "4");
   undo(game);
@@ -244,20 +264,20 @@ test("-1 steps back one move", () => {
 });
 
 test("the field edges block instead of wrapping", () => {
-  const game = fresh();
+  const game = clearField(fresh());
   game.x = 0;
   game.y = 0;
-  assert.deepEqual(move(game, "7"), { moved: false, blocked: true });
+  assert.equal(move(game, "7").blocked, true);
   assert.deepEqual([game.x, game.y], [0, 0]);
 
   game.x = WORLD.width - 1;
   game.y = WORLD.height - 1;
-  assert.deepEqual(move(game, "3"), { moved: false, blocked: true });
-  assert.deepEqual(move(game, "2"), { moved: false, blocked: true });
+  assert.equal(move(game, "3").blocked, true);
+  assert.equal(move(game, "2").blocked, true);
 });
 
 test("the window slides only when the player reaches its edge", () => {
-  const game = fresh();
+  const game = clearField(fresh());
   assert.deepEqual(camera(game), { x: SPAWN.x - 8, y: SPAWN.y - 3 });
 
   // Eight steps east: the player ends on the window's last column and the
@@ -285,11 +305,149 @@ test("the window slides only when the player reaches its edge", () => {
 });
 
 test("the sprite moves on the field, the field scrolls", () => {
-  const game = fresh();
+  const game = clearField(fresh());
   const before = fieldRows(game);
   applyButton(game, "demo_move_3");
   const after = fieldRows(game);
   assert.notDeepEqual(before, after, "the screen did not change");
+});
+
+console.log("\nworld");
+test("the field is grown from a seed and is stable", () => {
+  const a = generateWorld(7);
+  const b = generateWorld(7);
+  assert.deepEqual(a.terrain, b.terrain, "the same seed must grow the same field");
+  assert.deepEqual([...a.monsters.keys()], [...b.monsters.keys()]);
+
+  const tiles = new Set(a.terrain.flat());
+  assert.ok(tiles.has(TILE.grass));
+  assert.ok(tiles.has(TILE.tree), "no trees");
+  assert.ok(tiles.has(TILE.rock), "no rocks");
+  assert.ok(a.monsters.size > 3, `only ${a.monsters.size} monsters`);
+
+  const other = generateWorld(8);
+  assert.notDeepEqual(a.terrain, other.terrain, "a different seed must differ");
+});
+
+test("the spawn square and its ring are always walkable", () => {
+  for (const seed of [1, 2, 3, 42, 20210826]) {
+    const game = createGame({ userId: "u", name: "n", seed });
+    for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        assert.equal(
+          tileAt(game, SPAWN.x + dx, SPAWN.y + dy),
+          TILE.grass,
+          `seed ${seed}: spawn ring is blocked at ${dx},${dy}`,
+        );
+        assert.equal(monsterAt(game, SPAWN.x + dx, SPAWN.y + dy), null);
+      }
+    }
+  }
+});
+
+console.log("\ncombat");
+test("trees and boulders stop you", () => {
+  const game = clearField(fresh());
+  game.terrain[game.y][game.x + 1] = TILE.tree;
+
+  const result = move(game, "3");
+  assert.equal(result.blocked, true);
+  assert.equal(result.moved, false);
+  assert.deepEqual([game.x, game.y], [SPAWN.x, SPAWN.y]);
+
+  game.terrain[game.y][game.x + 1] = TILE.rock;
+  assert.equal(move(game, "3").blocked, true);
+});
+
+test("bumping a monster hits it, and it hits back", () => {
+  const game = clearField(fresh());
+  const target = { x: game.x + 1, y: game.y };
+  game.monsters.set(`${target.x},${target.y}`, { hp: MONSTER.hp });
+
+  const first = move(game, "3");
+  assert.equal(first.attacked, true);
+  assert.equal(first.moved, false, "attacking must not walk into the square");
+  assert.equal(monsterAt(game, target.x, target.y).hp, MONSTER.hp - 1);
+  assert.equal(game.hp, game.maxHp - MONSTER.damage);
+  assert.deepEqual([game.x, game.y], [SPAWN.x, SPAWN.y]);
+
+  const second = move(game, "3");
+  assert.equal(second.killed, true);
+  assert.equal(monsterAt(game, target.x, target.y), null, "the monster should be gone");
+  assert.equal(game.hp, game.maxHp - 2 * MONSTER.damage);
+
+  // The square it stood on is walkable now.
+  const third = move(game, "3");
+  assert.equal(third.moved, true);
+  assert.equal(game.x, target.x);
+});
+
+test("losing all HP sends you back to the spawn, healed", () => {
+  const game = clearField(fresh());
+  game.x = 3;
+  game.y = 3;
+  game.camera = { x: 0, y: 0 };
+  game.history.push({ x: 2, y: 3 });
+  game.hp = MONSTER.damage;
+  game.monsters.set("4,3", { hp: MONSTER.hp });
+
+  const result = move(game, "3");
+  assert.equal(result.attacked, true);
+  assert.equal(result.died, true);
+  assert.deepEqual([game.x, game.y], [SPAWN.x, SPAWN.y]);
+  assert.equal(game.hp, game.maxHp);
+  assert.equal(game.history.length, 0, "undo history should be cleared");
+  assert.deepEqual(camera(game), {
+    x: SPAWN.x - 8,
+    y: SPAWN.y - 3,
+  });
+});
+
+test("walking rests you one point every twelve steps", () => {
+  const game = clearField(fresh());
+  game.hp = 4;
+  game.steps = 0;
+
+  let healed = 0;
+  for (let step = 0; step < 24; step += 1) {
+    // Walk a lap so the camera never matters.
+    const result = move(game, step % 2 === 0 ? "3" : "6");
+    if (result.healed) healed += 1;
+  }
+
+  assert.equal(healed, 2, `healed ${healed} times in 24 steps`);
+  assert.equal(game.hp, 6);
+
+  game.hp = game.maxHp;
+  const result = move(game, "3");
+  assert.equal(result.healed, false, "a full player cannot heal past the cap");
+});
+
+test("undo moves you back but does not heal or revive", () => {
+  const game = clearField(fresh());
+  game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp });
+  move(game, "3"); // fight, take a hit
+  const hpAfterFight = game.hp;
+
+  move(game, "6"); // step away
+  undo(game); // back east
+
+  assert.equal(game.hp, hpAfterFight, "undo healed the player");
+  assert.equal(monsterAt(game, game.x + 1, game.y).hp, MONSTER.hp - 1, "undo revived the monster");
+});
+
+test("the field shows scenery and monsters", () => {
+  const game = clearField(fresh());
+  game.terrain[game.y - 1][game.x] = TILE.tree;
+  game.terrain[game.y][game.x - 1] = TILE.rock;
+  game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp });
+
+  const rows = fieldRows(game, { grass: "g", grassDark: "d", tree: "t", rock: "r", monster: "m", sprite: "p" });
+  const flat = rows.join("");
+  assert.ok(flat.includes("t"), "no tree drawn");
+  assert.ok(flat.includes("r"), "no rock drawn");
+  assert.ok(flat.includes("m"), "no monster drawn");
+  assert.ok(flat.includes("p"), "no sprite drawn");
 });
 
 console.log("\nstate");
