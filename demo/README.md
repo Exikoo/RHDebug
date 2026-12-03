@@ -141,6 +141,14 @@ inert cell (5, 6, 7, the blank cells) says nothing either. The embed shows the
 last five lines oldest-first; the history behind it is capped at forty, so a
 long session cannot grow it without bound.
 
+**Lines leave on their own.** Each one lives `LOG_TTL_MS` (a minute) from the
+moment it was said, so they go one at a time rather than all at once, and the
+box shrinks back to the bare coordinate line. Nothing needs to be pressed for
+that to happen: after every render the bot arms a timer for the next expiry,
+then fetches the panel and edits it in place — re-arming for the one after
+that. A pending fade belongs to the panel it came from, so `/demo reset` and
+the idle prune clear it.
+
 The coordinates are part of that block rather than the embed footer: Discord
 pins a footer to the very bottom, so a footer would have put the dialogue
 *above* `x` and `y` instead of under them.
@@ -165,7 +173,7 @@ people fighting over one field.
 | `world.js` | field generation, spawn, vitals, compass, camera, movement, combat, undo |
 | `view.js` | the two embeds, the dialogue and the 4 × 4 pad |
 | `handler.js` | button routing (`applyButton` is pure), `/demo` opener and reset |
-| `store.js` | one in-memory game per player, pruned after an hour idle |
+| `store.js` | one in-memory game per player, pruned after an hour idle; clears pending fades |
 | `index.js` | the client: slash command, prefix command, button listener |
 | `register.js` | registers `/demo` from whatever the client offers, or says why it could not |
 
@@ -178,14 +186,15 @@ No database and no profiles: restart the bot and everybody is back on
 npm run test:demo     # node scripts/check-demo.mjs
 ```
 
-35 checks: both panels, the bar maths, the 16 × 7 window with exactly one
+38 checks: both panels, the bar maths, the 16 × 7 window with exactly one
 sprite, the 4 × 4 pad with `-1` and the disabled name plate, the four wired
 digits against the diamond, and the inert cells changing nothing, undo, edge blocking, the camera, per-player
 isolation, idle pruning, the game side — seed stability, the clear spawn ring,
 scenery blocking, monster damage and death, the death respawn, regen and that
 undo never heals or revives — and the feedback: every footer note, a quiet
 dialogue — the quote lines sit inside the field embed under the coordinates,
-the five-line window, the empty case — and the old-panel guard (including the
+the five-line window, fading one line at a time (with a fixed clock), the
+self-redraw timer, the empty case — and the old-panel guard (including the
 interaction-id-versus-message-id case), the name plate and the `/demo`
 registration — guild manager, application manager, the REST fallback for an
 install whose client has no `commands.create`, an unreachable `GUILD_ID`, and

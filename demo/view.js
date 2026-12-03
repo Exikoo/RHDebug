@@ -15,8 +15,8 @@ import {
   fieldRows,
   glyph,
   INERT_DIGITS,
-  LOG_LINES,
   VITALS,
+  visibleLog,
 } from "./world.js";
 
 /** Discord's dark panel colour, so the embeds blend with the client. */
@@ -79,13 +79,13 @@ export function coordinateLine(game) {
  * The dialogue: the last few things that happened, one quoted line each.
  * These live in the *field* embed, under the coordinate line — a blockquote
  * line, which Discord draws with a bar down its left side, like the original
- * bot's log.
+ * bot's log. Lines leave on their own once they are a minute old.
  *
  * @param {object} game
  * @returns {string[]}
  */
-export function logLines(game) {
-  return (game.log ?? []).slice(-LOG_LINES).map((line) => `> ${line}`);
+export function logLines(game, now = Date.now()) {
+  return visibleLog(game, now).map((line) => `> ${line}`);
 }
 
 /**

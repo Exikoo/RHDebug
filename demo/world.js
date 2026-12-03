@@ -58,6 +58,9 @@ export const REGEN_STEPS = 12;
 /** How many lines the dialogue box shows (it keeps a longer history). */
 export const LOG_LINES = 5;
 
+/** How long a line stays on screen before it fades away. */
+export const LOG_TTL_MS = 60_000;
+
 /** Unicode stand-ins used until the emojis are uploaded (or missing in a guild). */
 export const FALLBACK = {
   grass: "🟩",
@@ -183,21 +186,49 @@ export function generateWorld(seed) {
 }
 
 /**
- * Adds a line to the dialogue box. The panel shows the last `LOG_LINES`; the
- * history is only kept long enough to be useful, because this is all in
- * memory and nobody scrolls back further than a screenful.
+ * Adds a line to the dialogue box. Each line is stamped, because they leave
+ * one at a time: the oldest expires first, a minute after it was written.
+ *
+ * The history is only kept long enough to be useful — this is all in memory
+ * and nobody scrolls back further than a screenful.
  *
  * @param {object} game
  * @param {string} line
+ * @param {number} [at]  when it was said (tests pass a fixed clock)
  */
-export function log(game, line) {
+export function log(game, line, at = Date.now()) {
   if (!Array.isArray(game.log)) game.log = [];
-  game.log.push(line);
+  game.log.push({ text: line, at });
   if (game.log.length > 40) game.log.splice(0, game.log.length - 40);
   return game.log;
 }
 
-/** A brand new game for one user. */
+/** The lines still on screen, oldest first — at most `LOG_LINES` of them. */
+export function visibleLog(game, now = Date.now()) {
+  return (game.log ?? [])
+    .filter((entry) => now - entry.at < LOG_TTL_MS)
+    .slice(-LOG_LINES)
+    .map((entry) => entry.text);
+}
+
+/**
+ * Milliseconds until the next line falls off the screen, or null when nothing
+ * is due — that is how the panel knows when to redraw itself, so the dialogue
+ * empties on its own without anybody pressing a button.
+ *
+ * @param {object} game
+ * @param {number} [now]
+ * @returns {number|null}
+ */
+export function nextLogExpiry(game, now = Date.now()) {
+  const shown = (game.log ?? [])
+    .filter((entry) => now - entry.at < LOG_TTL_MS)
+    .slice(-LOG_LINES);
+  if (shown.length === 0) return null;
+  return Math.max(0, shown[0].at + LOG_TTL_MS - now);
+}
+
+/** A brand new game for one user. *//** A brand new game for one user. */
 export function createGame({ userId, name, seed = 20210826 }) {
   const { terrain, monsters } = generateWorld(seed);
 
@@ -222,7 +253,7 @@ export function createGame({ userId, name, seed = 20210826 }) {
     y: SPAWN.y,
     area: "",
     history: [],
-    log: ["You wake up on the field."],
+    log: [{ text: "You wake up on the field.", at: Date.now() }],
     startedAt: Date.now(),
   };
 }

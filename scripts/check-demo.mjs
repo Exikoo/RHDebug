@@ -5,7 +5,14 @@
  */
 import assert from "node:assert/strict";
 
-import { applyButton, isStalePanel, openPanel, panelMessage, panelOwner } from "../demo/handler.js";
+import {
+  applyButton,
+  isStalePanel,
+  openPanel,
+  panelMessage,
+  panelOwner,
+  scheduleLogRefresh,
+} from "../demo/handler.js";
 import { DEMO_COMMAND, registerDemoCommand } from "../demo/register.js";
 import { gameFor, resetGames, pruneGames, IDLE_MS } from "../demo/store.js";
 import { coordinateLine, fieldEmbed, logLines, PAD_IDS, renderPanel, STARTING_VITALS } from "../demo/view.js";
@@ -14,6 +21,9 @@ import {
   createGame,
   log,
   LOG_LINES,
+  LOG_TTL_MS,
+  nextLogExpiry,
+  visibleLog,
   FALLBACK,
   fieldGlyphs,
   fieldRows,
@@ -579,6 +589,63 @@ test("the dialogue shows the last five lines, oldest first", () => {
 
   const lines = fieldEmbed(game).toJSON().description.split("\n");
   assert.equal(lines.length, VIEW.height + 1 + LOG_LINES, "the map never shrinks");
+});
+
+test("a line fades a minute after it was said, one at a time", () => {
+  const game = clearField(fresh());
+  const now = 5_000_000;
+  game.log = [];
+  log(game, "ancient", now - LOG_TTL_MS - 1);
+  log(game, "old", now - LOG_TTL_MS + 100);
+  log(game, "middle", now - 30_000);
+  log(game, "fresh", now);
+
+  assert.deepEqual(visibleLog(game, now), ["old", "middle", "fresh"], "the ancient one is gone");
+
+  // One at a time: the oldest still on screen is the next to go.
+  assert.equal(nextLogExpiry(game, now), 100);
+
+  // Step the clock 100ms and it leaves, exactly one.
+  assert.deepEqual(visibleLog(game, now + 100), ["middle", "fresh"]);
+  assert.equal(nextLogExpiry(game, now + 100), 30_000 - 100);
+
+  assert.deepEqual(visibleLog(game, now + 60_000), []);
+  assert.equal(nextLogExpiry(game, now + 60_000), null, "nothing left to schedule");
+});
+
+test("the panel redraws itself when a line is due to leave", async () => {
+  resetGames();
+  const game = gameFor({ userId: "p9", name: "Late#0001" });
+  game.panelId = "msg-1";
+  game.channelId = "chan-1";
+  game.log = [{ text: "about to go", at: Date.now() - LOG_TTL_MS + 60 }];
+
+  const redraws = [];
+  const timer = scheduleLogRefresh(null, game, {
+    redraw: async () => redraws.push(logLines(game)),
+  });
+  assert.ok(timer, "a refresh should be armed");
+  assert.equal(game.refreshTimer, timer);
+
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(redraws.length, 1, "the panel should have redrawn once");
+  assert.deepEqual(redraws[0], [], "the expired line is gone");
+});
+
+test("nothing is scheduled when there is nothing to fade", () => {
+  resetGames();
+  const game = gameFor({ userId: "p10", name: "Quiet#0001" });
+
+  assert.equal(scheduleLogRefresh(null, game), null, "no panel yet");
+
+  game.panelId = "msg-2";
+  game.channelId = "chan-2";
+  game.log = [];
+  assert.equal(scheduleLogRefresh(null, game), null, "nothing on screen");
+
+  game.log = [{ text: "old news", at: Date.now() - LOG_TTL_MS - 1 }];
+  assert.equal(scheduleLogRefresh(null, game), null, "everything already expired");
+  assert.equal(game.refreshTimer, null);
 });
 
 test("a game with no history keeps the coordinates", () => {
