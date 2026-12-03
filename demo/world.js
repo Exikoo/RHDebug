@@ -32,16 +32,15 @@ export const VITALS = { maxHp: 10, maxMana: 6 };
  * -1  <name>
  * ```
  *
- * Only `1`-`4` are wired to movement for now (the four the gif walks with).
- * `5`, `6`, `7` and the three empty cells are inert on purpose until they get
- * their own job; `-1` steps back. Reading the diamond as a compass: `1` is
- * north-east, `2` south-east, `3` east, `4` south.
+ * Of the digits only `1`-`4` are wired up, and they are plain compass moves:
+ * `1` up, `2` down, `3` right, `4` left. `5`, `6`, `7` and the three empty
+ * cells are inert on purpose until they get their own job; `-1` steps back.
  */
 export const DIRECTIONS = {
-  "1": { dx: 1, dy: -1 },
-  "2": { dx: 1, dy: 1 },
+  "1": { dx: 0, dy: -1 },
+  "2": { dx: 0, dy: 1 },
   "3": { dx: 1, dy: 0 },
-  "4": { dx: 0, dy: 1 },
+  "4": { dx: -1, dy: 0 },
 };
 
 /** Digits drawn on the pad with nothing behind them yet. */

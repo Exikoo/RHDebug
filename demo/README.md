@@ -64,15 +64,16 @@ screen never breaks.
 ## How the pad moves you
 
 The pad is the gif's 4 × 4 diamond. Of the digits, **only 1, 2, 3 and 4 are
-wired to movement for now** — the rest answer a press with nothing, exactly as
-asked, until they get a job:
+wired to movement for now**, and they are plain compass moves — `1` up, `2`
+down, `3` right, `4` left. The rest answer a press with nothing until they get
+a job:
 
 | Button | |
 | --- | --- |
-| `3` | east |
-| `4` | south |
-| `1` | north-east |
-| `2` | south-east |
+| `1` | up |
+| `2` | down |
+| `3` | right |
+| `4` | left |
 | `5` `6` `7` | drawn, inert |
 | the three blank cells | layout only, inert |
 | `-1` | step back one move |

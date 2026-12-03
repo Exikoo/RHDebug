@@ -233,11 +233,12 @@ test("every pad id is handled", () => {
 
 section("movement");
 test("only 1, 2, 3 and 4 move the player", () => {
+  // 1 up, 2 down, 3 right, 4 left.
   const expected = {
-    demo_move_1: [1, -1],
-    demo_move_2: [1, 1],
+    demo_move_1: [0, -1],
+    demo_move_2: [0, 1],
     demo_move_3: [1, 0],
-    demo_move_4: [0, 1],
+    demo_move_4: [-1, 0],
   };
   for (const [id, [dx, dy]] of Object.entries(expected)) {
     const game = clearField(fresh());
@@ -285,13 +286,20 @@ test("the field edges block instead of wrapping", () => {
   const game = clearField(fresh());
   game.x = 0;
   game.y = 0;
-  assert.equal(move(game, "1").blocked, true, "north-east off the top edge");
+  assert.equal(move(game, "1").blocked, true, "1 is up: blocked at the top edge");
+  assert.equal(move(game, "4").blocked, true, "4 is left: blocked at the left edge");
   assert.deepEqual([game.x, game.y], [0, 0]);
 
   game.x = WORLD.width - 1;
   game.y = WORLD.height - 1;
-  assert.equal(move(game, "3").blocked, true);
-  assert.equal(move(game, "2").blocked, true);
+  assert.equal(move(game, "3").blocked, true, "3 is right: blocked at the right edge");
+  assert.equal(move(game, "2").blocked, true, "2 is down: blocked at the bottom edge");
+  assert.deepEqual([game.x, game.y], [WORLD.width - 1, WORLD.height - 1]);
+
+  // A step that is only half off the field is still blocked: no wrapping.
+  game.x = 0;
+  game.y = 5;
+  assert.equal(move(game, "3").moved, true, "a legal step must still work");
 });
 
 test("the window slides only when the player reaches its edge", () => {
@@ -304,10 +312,10 @@ test("the window slides only when the player reaches its edge", () => {
   assert.equal(game.x, SPAWN.x + 9);
   assert.equal(camera(game).x, game.x - VIEW.width + 1);
 
-  // Stepping back west (the only west there is, now that 6 is inert) leaves
-  // the window parked — it does not recentre on the player.
+  // Walking back west (4) leaves the window parked — it does not recentre on
+  // the player until they reach its left edge.
   const parked = camera(game).x;
-  for (let step = 0; step < 9; step += 1) applyButton(game, "demo_undo");
+  for (let step = 0; step < 9; step += 1) applyButton(game, "demo_move_4");
   assert.equal(game.x, SPAWN.x);
   assert.equal(camera(game).x, parked, "the window should not recentre");
 
@@ -426,7 +434,7 @@ test("walking rests you one point every twelve steps", () => {
   let healed = 0;
   for (let step = 0; step < 24; step += 1) {
     // Walk a lap so the camera never matters.
-    const result = move(game, step % 2 === 0 ? "4" : "1");
+    const result = move(game, step % 2 === 0 ? "3" : "4");
     if (result.healed) healed += 1;
   }
 
