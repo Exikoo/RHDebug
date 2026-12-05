@@ -33,10 +33,6 @@ export function gameFor({ userId, name }) {
  * @param {{userId: string, name: string, seed?: number}} player
  */
 export function resetGame({ userId, name, seed }) {
-  // A pending "fade a dialogue line" refresh belongs to the old panel.
-  const old = games.get(userId);
-  if (old?.refreshTimer) clearTimeout(old.refreshTimer);
-
   games.delete(userId);
   const game = gameFor({ userId, name });
   if (seed !== undefined) {
@@ -53,7 +49,6 @@ export function pruneGames(now = Date.now()) {
   let removed = 0;
   for (const [userId, game] of games) {
     if (now - (game.lastSeen ?? now) > IDLE_MS) {
-      if (game.refreshTimer) clearTimeout(game.refreshTimer);
       games.delete(userId);
       removed += 1;
     }

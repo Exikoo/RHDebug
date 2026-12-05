@@ -54,17 +54,13 @@ export const MONSTER = { hp: 2, damage: 1 };
 /** Every this many steps you catch your breath and heal a point. */
 export const REGEN_STEPS = 12;
 
-/** How many lines the dialogue box shows (it keeps a longer history). */
-export const LOG_LINES = 4;
-
-/** How long the text of a line stays on screen before it fades. */
-export const LOG_TTL_MS = 3_000;
-
 /**
- * How long the empty `>` marker is left standing after the text has gone.
- * `0` removes the whole line the moment its text fades.
+ * The dialogue box is a fixed window: four lines, each permanently prefixed by
+ * `>`. Nothing fades, nothing is timed — the text in those lines only ever
+ * changes when something happens, so the panel is redrawn on an action and at
+ * no other moment.
  */
-export const LOG_GUTTER_MS = 1_500;
+export const LOG_LINES = 4;
 
 /** Unicode stand-ins used until the emojis are uploaded (or missing in a guild). */
 export const FALLBACK = {
@@ -191,62 +187,31 @@ export function generateWorld(seed) {
 }
 
 /**
- * Adds a line to the dialogue box. Each line is stamped, because they leave
- * one at a time: the oldest expires first, a minute after it was written.
- *
- * The history is only kept long enough to be useful — this is all in memory
- * and nobody scrolls back further than a screenful.
+ * Adds a line to the dialogue box. The box shows the newest `LOG_LINES` and
+ * keeps a longer history behind them, so a long session cannot grow it
+ * without bound.
  *
  * @param {object} game
  * @param {string} line
- * @param {number} [at]  when it was said (tests pass a fixed clock)
  */
-export function log(game, line, at = Date.now()) {
+export function log(game, line) {
   if (!Array.isArray(game.log)) game.log = [];
-  game.log.push({ text: line, at });
+  game.log.push(line);
   if (game.log.length > 40) game.log.splice(0, game.log.length - 40);
   return game.log;
 }
 
 /**
- * The lines still in the box, oldest first — at most `LOG_LINES` of them.
- *
- * Fading happens in two stages, so a line never vanishes all at once: after
- * `LOG_TTL_MS` its text clears and the `>` marker is left standing, and
- * `LOG_GUTTER_MS` later the empty marker goes too. An empty string means
- * "the marker is still there, the text is gone".
+ * What the box shows: exactly `LOG_LINES` entries, oldest first, newest at the
+ * bottom, padded at the top with empty strings so the four `>` markers are
+ * always there — the way a console fills up.
  *
  * @param {object} game
- * @param {number} [now]
  * @returns {string[]}
  */
-export function visibleLog(game, now = Date.now()) {
-  return (game.log ?? [])
-    .filter((entry) => now - entry.at < LOG_TTL_MS + LOG_GUTTER_MS)
-    .slice(-LOG_LINES)
-    .map((entry) => (now - entry.at < LOG_TTL_MS ? entry.text : ""));
-}
-
-/**
- * Milliseconds until the next thing changes on screen — a text fading, or a
- * marker leaving — or null when nothing is due. That is how the panel knows
- * when to redraw itself, so the dialogue empties without anybody pressing a
- * button.
- *
- * @param {object} game
- * @param {number} [now]
- * @returns {number|null}
- */
-export function nextLogExpiry(game, now = Date.now()) {
-  const due = [];
-
-  for (const entry of (game.log ?? []).slice(-LOG_LINES)) {
-    const age = now - entry.at;
-    if (age < LOG_TTL_MS) due.push(LOG_TTL_MS - age);
-    else if (age < LOG_TTL_MS + LOG_GUTTER_MS) due.push(LOG_TTL_MS + LOG_GUTTER_MS - age);
-  }
-
-  return due.length > 0 ? Math.min(...due) : null;
+export function visibleLog(game) {
+  const said = (game.log ?? []).slice(-LOG_LINES);
+  return [...Array(Math.max(0, LOG_LINES - said.length)).fill(""), ...said];
 }
 
 /** A brand new game for one user. */
@@ -280,7 +245,7 @@ export function createGame({ userId, name, seed = 20210826 }) {
     y: SPAWN.y,
     area: "",
     history: [],
-    log: [{ text: "You wake up on the field.", at: Date.now() }],
+    log: ["You wake up on the field."],
     startedAt: Date.now(),
   };
 }

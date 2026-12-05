@@ -114,20 +114,18 @@ The panel is exactly the gif's; the field is a small game.
 
 ## The dialogue
 
-The field embed carries the dialogue: under `x: 8, y: 7, area:` come the last
-few things that happened (`LOG_LINES`, four of them), each prefixed with a literal `>` — the character
-itself, not Discord's blockquote (see below). It is live — every press can add
-to it:
+The field embed carries the dialogue: under `x: 8, y: 7, area:` sit **four
+lines, each permanently prefixed by a literal `>`** — the character itself,
+not Discord's blockquote (see below). They fill from the bottom up, the way a
+console does, and an empty slot is just the `>` waiting for something to say:
 
 ```
 x: 8, y: 7, area:
+>
+>
 >You wake up on the field.
 >You lost 1 HP !
->You slew a gnoll !
->You lost 1 HP !
 ```
-
-No space after the `>`: that is how the original bot typed it.
 
 | Event | Line |
 | --- | --- |
@@ -140,39 +138,19 @@ No space after the `>`: that is how the original bot typed it.
 | 0 HP | `You fell ! Back at the start.` |
 
 Walking normally says nothing — the sprite moving is the feedback — and an
-inert cell (5, 6, 7, the blank cells) says nothing either. The embed shows the
-newest `LOG_LINES` lines, oldest-first; the history behind it is capped at forty, so a
-long session cannot grow it without bound.
+inert cell (5, 6, 7, the blank cells) says nothing either, so an inert press
+does not redraw anything.
 
-**Lines leave in two stages, one at a time.** `LOG_TTL_MS` (three seconds)
-after a line is said its *text* fades and the bare `>` is left standing;
-`LOG_GUTTER_MS` (another 1.5 s) later that empty marker goes too, and the box
-shrinks by a line. Both live at the top of `world.js` — set `LOG_GUTTER_MS`
-to `0` if you want a line to vanish the moment its text fades. Each line
-carries its own timestamp, so this happens from the top down, never all at
-once:
-
-```
->                       <- text gone, the marker still standing
->You slew a gnoll !
->You lost 1 HP !
-```
-
-Nothing needs to be pressed: after every render the bot arms a timer for the
-next change (a fade or a marker leaving, whichever is sooner), then fetches the
-panel and edits it in place — re-arming for the one after that. A pending fade
-belongs to the panel it came from, so `/demo reset` and the idle prune clear
-it.
+**Nothing is timed.** The box only changes when something actually happens:
+no fade, no expiry, no timer — the panel is redrawn on an action and at no
+other moment. The four lines show the newest `LOG_LINES` and the history
+behind them is capped at forty.
 
 **Why the `>` is not a blockquote.** A line that starts with `>` is markdown
 for a quote, and Discord would replace it with a grey bar down the side. The
 panel puts a zero-width space in front of the `>` (see `CARET` in `view.js`),
 which the parser does not treat as the start of a line, so what you get is the
 character and nothing else.
-
-The coordinates are part of that block rather than the embed footer: Discord
-pins a footer to the very bottom, so a footer would have put the dialogue
-*above* `x` and `y` instead of under them.
 
 Only the newest panel is live: opening `/demo` again freezes the old message,
 and pressing it gets a quiet ephemeral "that panel is an old one" instead of
@@ -193,9 +171,10 @@ people fighting over one field.
 | --- | --- |
 | `world.js` | field generation, spawn, vitals, compass, camera, movement, combat, undo |
 | `view.js` | the two embeds, the dialogue and the 4 × 4 pad |
-| `handler.js` | button routing (`applyButton` is pure), `/demo` opener and reset |
-| `store.js` | one in-memory game per player, pruned after an hour idle; clears pending fades |
+| `handler.js` | button routing (`applyButton` is pure), `/demo` opener, reset, panel ownership |
+| `store.js` | one in-memory game per player, pruned after an hour idle |
 | `index.js` | the client: slash command, prefix command, button listener |
+| `selfcheck.js` | draws one panel at startup, so a half-updated checkout fails loudly |
 | `register.js` | registers `/demo` from whatever the client offers, or says why it could not |
 
 No database and no profiles: restart the bot and everybody is back on
@@ -213,9 +192,10 @@ digits against the diamond, and the inert cells changing nothing, undo, edge blo
 isolation, idle pruning, the game side — seed stability, the clear spawn ring,
 scenery blocking, monster damage and death, the death respawn, regen and that
 undo never heals or revives — and the feedback: every footer note, a quiet
-dialogue — the quote lines sit inside the field embed under the coordinates,
-the five-line window, fading one line at a time (with a fixed clock), the
-self-redraw timer, the empty case — and the old-panel guard (including the
+dialogue — four caret lines inside the field embed under the coordinates, the
+box filling from the bottom and scrolling the oldest off the top, the history
+cap, an empty box, proof that time alone changes nothing, the startup
+self-check — and the old-panel guard (including the
 interaction-id-versus-message-id case), the name plate and the `/demo`
 registration — guild manager, application manager, the REST fallback for an
 install whose client has no `commands.create`, an unreachable `GUILD_ID`, and

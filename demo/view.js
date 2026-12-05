@@ -84,15 +84,15 @@ export function coordinateLine(game) {
 const CARET = "\u200B>";
 
 /**
- * The dialogue: the last few things that happened, one `>` line each, sitting
- * in the *field* embed under the coordinate line. The text fades a minute
- * after it was said; the `>` stays a little longer, then goes too.
+ * The dialogue: always `LOG_LINES` lines, each with its `>`, sitting in the
+ * *field* embed under the coordinate line. An empty slot is just the `>`
+ * waiting for something to say.
  *
  * @param {object} game
  * @returns {string[]}
  */
-export function logLines(game, now = Date.now()) {
-  return visibleLog(game, now).map((line) => (line ? `${CARET}${line}` : CARET));
+export function logLines(game) {
+  return visibleLog(game).map((line) => (line ? `${CARET}${line}` : CARET));
 }
 
 /**

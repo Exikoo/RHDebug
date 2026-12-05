@@ -5,14 +5,7 @@
  */
 import assert from "node:assert/strict";
 
-import {
-  applyButton,
-  isStalePanel,
-  openPanel,
-  panelMessage,
-  panelOwner,
-  scheduleLogRefresh,
-} from "../demo/handler.js";
+import { applyButton, isStalePanel, openPanel, panelMessage, panelOwner } from "../demo/handler.js";
 import { DEMO_COMMAND, registerDemoCommand } from "../demo/register.js";
 import { checkPanel } from "../demo/selfcheck.js";
 import { gameFor, resetGames, pruneGames, IDLE_MS } from "../demo/store.js";
@@ -22,9 +15,6 @@ import {
   createGame,
   log,
   LOG_LINES,
-  LOG_GUTTER_MS,
-  LOG_TTL_MS,
-  nextLogExpiry,
   visibleLog,
   FALLBACK,
   fieldGlyphs,
@@ -221,7 +211,7 @@ test("two panels: vitals, then the field with its dialogue", () => {
     ["HP: 10/10", "Mana: 6/6"],
   );
   const lines = field.description.split("\n");
-  assert.equal(lines.length, VIEW.height + 1 + 1, "the map, the coordinate line, one quote");
+  assert.equal(lines.length, VIEW.height + 1 + LOG_LINES, "the map, the coordinate line, four >");
   assert.equal(lines[VIEW.height], "x: 8, y: 7, area: ");
   assert.equal(lines.at(-1), Q("You wake up on the field."));
   assert.equal(field.footer, undefined, "the coordinates are in the description now");
@@ -528,28 +518,62 @@ test("the field shows scenery and monsters", () => {
 });
 
 section("dialogue");
-test("the dialogue sits inside the field embed, under x and y", () => {
+test("the box is four > lines, inside the field embed under x and y", () => {
   const game = clearField(fresh());
   const lines = () => fieldEmbed(game).toJSON().description.split("\n");
 
-  // The map, then the coordinate line, then the quotes — in that order.
-  assert.equal(lines().length, VIEW.height + 1 + 1);
+  assert.equal(lines().length, VIEW.height + 1 + LOG_LINES, "the map, the coordinate line, four >");
   assert.equal(lines()[VIEW.height], coordinateLine(game));
-  assert.equal(lines()[VIEW.height + 1], Q("You wake up on the field."));
-  assert.equal(fieldEmbed(game).toJSON().fields, undefined);
-  assert.equal(fieldEmbed(game).toJSON().footer, undefined);
+  assert.deepEqual(logLines(game), [Q(""), Q(""), Q(""), Q("You wake up on the field.")]);
+  assert.equal(fieldEmbed(game).toJSON().footer, undefined, "the coordinates are in the description");
+
+  // Every line in the box starts with the caret, always — even when empty.
+  for (const line of logLines(game)) assert.ok(line.startsWith("\u200B>"), `no caret: ${line}`);
+});
+
+test("a new action fills the box, the oldest line scrolls off the top", () => {
+  const game = clearField(fresh());
+  const box = () => logLines(game);
 
   game.terrain[game.y][game.x + 1] = TILE.tree;
   applyButton(game, "demo_move_3");
-  assert.deepEqual(logLines(game), [
+  assert.deepEqual(box(), [Q(""), Q(""), Q("You wake up on the field."), Q("You cannot walk there !")]);
+
+  game.terrain[game.y][game.x + 1] = TILE.grass;
+  game.monsters.set(`${game.x + 1},${game.y}`, { hp: MONSTER.hp });
+  applyButton(game, "demo_move_3");
+  assert.deepEqual(box(), [
+    Q(""),
     Q("You wake up on the field."),
     Q("You cannot walk there !"),
+    Q(`You lost ${MONSTER.damage} HP !`),
   ]);
-  for (const line of logLines(game)) assert.ok(line.startsWith("\u200B>"), `not a caret line: ${line}`);
 
-  game.x = 23;
   applyButton(game, "demo_move_3");
-  assert.equal(logLines(game).at(-1), Q("You cannot walk there !"));
+  assert.deepEqual(box(), [
+    Q("You cannot walk there !"),
+    Q(`You lost ${MONSTER.damage} HP !`),
+    Q("You slew a gnoll !"),
+    Q(`You lost ${MONSTER.damage} HP !`),
+  ]);
+
+  // Full: the top line is gone, and the box is still four lines.
+  assert.equal(box().length, LOG_LINES);
+});
+
+test("the box only changes when an action happens", () => {
+  const game = clearField(fresh());
+  const before = fieldEmbed(game).toJSON().description;
+
+  // Time passing on its own must not touch a single character.
+  const realNow = Date.now;
+  Date.now = () => realNow() + 10 * 60 * 1000;
+  try {
+    assert.equal(fieldEmbed(game).toJSON().description, before, "time alone redrew the box");
+    assert.deepEqual(visibleLog(game), visibleLog(game), "the box is stable between reads");
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test("the dialogue follows a fight, a rest, a death and an undo", () => {
@@ -568,6 +592,7 @@ test("the dialogue follows a fight, a rest, a death and an undo", () => {
 
   game.hp = 5;
   game.steps = 0;
+  game.log = ["You woke up."];
   for (let i = 0; i < 12; i += 1) applyButton(game, i % 2 === 0 ? "demo_move_3" : "demo_move_4");
   assert.equal(last(), Q("You rested 1 HP !"));
 
@@ -584,107 +609,24 @@ test("the dialogue follows a fight, a rest, a death and an undo", () => {
   ]);
 });
 
-test("the dialogue shows only the newest lines, oldest first", () => {
+test("the history behind the box is bounded", () => {
   const game = clearField(fresh());
-  for (let i = 0; i < 12; i += 1) log(game, `line ${i}`);
+  game.log = [];
+  for (let i = 0; i < 60; i += 1) log(game, `line ${i}`);
 
-  const shown = logLines(game);
-  assert.equal(shown.length, LOG_LINES);
-  assert.equal(shown[0], Q(`line ${12 - LOG_LINES}`), "the oldest visible line");
-  assert.equal(shown.at(-1), Q("line 11"), "the newest is last");
-  assert.ok(game.log.length > LOG_LINES, "the history is longer than the view");
-  assert.ok(game.log.length <= 40, "the history is bounded");
+  assert.deepEqual(logLines(game), [Q("line 56"), Q("line 57"), Q("line 58"), Q("line 59")]);
+  assert.ok(game.log.length <= 40, "the history is capped");
+  assert.equal(logLines(game).length, LOG_LINES);
+});
+
+test("the box survives an empty history", () => {
+  const game = clearField(fresh());
+  game.log = [];
+  assert.deepEqual(logLines(game), [Q(""), Q(""), Q(""), Q("")]);
 
   const lines = fieldEmbed(game).toJSON().description.split("\n");
-  assert.equal(lines.length, VIEW.height + 1 + LOG_LINES, "the map never shrinks");
-});
-
-test("the text fades first, the > stays, then the > goes", () => {
-  const game = clearField(fresh());
-  const now = 5_000_000;
-  game.log = [];
-
-  // Ages are written in terms of the timings, so retuning them keeps this true.
-  log(game, "ancient", now - LOG_TTL_MS - LOG_GUTTER_MS - 1);
-  log(game, "old", now - LOG_TTL_MS + 100);
-  log(game, "fresh", now);
-
-  // The long-gone line is out of the box; the other two still have their text.
-  assert.deepEqual(visibleLog(game, now), ["old", "fresh"]);
-
-  // 100 ms later the older text goes — its marker is left standing.
-  assert.deepEqual(visibleLog(game, now + 100), ["", "fresh"]);
-  assert.deepEqual(logLines(game, now + 100), [Q(""), Q("fresh")]);
-
-  // The marker lingers a further LOG_GUTTER_MS, then that line goes too.
-  assert.deepEqual(visibleLog(game, now + 100 + LOG_GUTTER_MS - 5), ["", "fresh"]);
-  assert.deepEqual(
-    visibleLog(game, now + 100 + LOG_GUTTER_MS + 5),
-    ["fresh"],
-    "the caret line left, the rest are untouched",
-  );
-
-  // And eventually nothing is scheduled at all.
-  assert.deepEqual(visibleLog(game, now + LOG_TTL_MS + LOG_GUTTER_MS + 5), []);
-  assert.equal(nextLogExpiry(game, now + LOG_TTL_MS + LOG_GUTTER_MS + 5), null);
-});
-
-test("the next change is whichever comes first: a fade or a marker leaving", () => {
-  const game = clearField(fresh());
-  const now = 9_000_000;
-  game.log = [];
-  log(game, "text still up", now - LOG_TTL_MS + 500);
-  log(game, "just a caret", now - LOG_TTL_MS - (LOG_GUTTER_MS - 200));
-
-  assert.equal(nextLogExpiry(game, now), 200, "the caret line leaves first");
-  assert.deepEqual(visibleLog(game, now), ["text still up", ""]);
-
-  assert.equal(nextLogExpiry(game, now + 200), 300, "then the text fades");
-});
-
-test("the panel redraws itself when a line is due to leave", async () => {
-  resetGames();
-  const game = gameFor({ userId: "p9", name: "Late#0001" });
-  game.panelId = "msg-1";
-  game.channelId = "chan-1";
-  game.log = [{ text: "about to go", at: Date.now() - LOG_TTL_MS + 60 }];
-
-  const redraws = [];
-  const timer = scheduleLogRefresh(null, game, {
-    redraw: async () => redraws.push(logLines(game)),
-  });
-  assert.ok(timer, "a refresh should be armed");
-  assert.equal(game.refreshTimer, timer);
-
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  assert.equal(redraws.length, 1, "the panel should have redrawn once");
-  assert.deepEqual(redraws[0], [Q("")], "the text is gone, the marker is still there");
-});
-
-test("nothing is scheduled when there is nothing to fade", () => {
-  resetGames();
-  const game = gameFor({ userId: "p10", name: "Quiet#0001" });
-
-  assert.equal(scheduleLogRefresh(null, game), null, "no panel yet");
-
-  game.panelId = "msg-2";
-  game.channelId = "chan-2";
-  game.log = [];
-  assert.equal(scheduleLogRefresh(null, game), null, "nothing on screen");
-
-  game.log = [{ text: "old news", at: Date.now() - LOG_TTL_MS - LOG_GUTTER_MS - 1 }];
-  assert.equal(scheduleLogRefresh(null, game), null, "everything already expired");
-  assert.equal(game.refreshTimer, null);
-});
-
-test("a game with no history keeps the coordinates", () => {
-  const game = clearField(fresh());
-  game.log = [];
-  assert.deepEqual(logLines(game), []);
-
-  const lines = fieldEmbed(game).toJSON().description.split("\n");
-  assert.equal(lines.length, VIEW.height + 1);
-  assert.equal(lines.at(-1), coordinateLine(game));
+  assert.equal(lines.length, VIEW.height + 1 + LOG_LINES);
+  assert.equal(lines.at(-1), "\u200B>");
 });
 
 test("the panel id is the message id, not the interaction id", async () => {
