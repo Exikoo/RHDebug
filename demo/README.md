@@ -115,7 +115,7 @@ The panel is exactly the gif's; the field is a small game.
 ## The dialogue
 
 The field embed carries the dialogue: under `x: 8, y: 7, area:` come the last
-five things that happened, each prefixed with a literal `>` — the character
+few things that happened (`LOG_LINES`, four of them), each prefixed with a literal `>` — the character
 itself, not Discord's blockquote (see below). It is live — every press can add
 to it:
 
@@ -141,17 +141,19 @@ No space after the `>`: that is how the original bot typed it.
 
 Walking normally says nothing — the sprite moving is the feedback — and an
 inert cell (5, 6, 7, the blank cells) says nothing either. The embed shows the
-last five lines oldest-first; the history behind it is capped at forty, so a
+newest `LOG_LINES` lines, oldest-first; the history behind it is capped at forty, so a
 long session cannot grow it without bound.
 
-**Lines leave in two stages, one at a time.** `LOG_TTL_MS` (a minute) after
-a line is said its *text* fades and the bare `>` is left standing;
-`LOG_GUTTER_MS` (fifteen seconds) later that empty marker goes too, and the
-box shrinks by a line. Each line carries its own timestamp, so this happens
-from the top down, never all at once:
+**Lines leave in two stages, one at a time.** `LOG_TTL_MS` (three seconds)
+after a line is said its *text* fades and the bare `>` is left standing;
+`LOG_GUTTER_MS` (another 1.5 s) later that empty marker goes too, and the box
+shrinks by a line. Both live at the top of `world.js` — set `LOG_GUTTER_MS`
+to `0` if you want a line to vanish the moment its text fades. Each line
+carries its own timestamp, so this happens from the top down, never all at
+once:
 
 ```
->You lost 1 HP !        <- text gone after a minute
+>                       <- text gone, the marker still standing
 >You slew a gnoll !
 >You lost 1 HP !
 ```

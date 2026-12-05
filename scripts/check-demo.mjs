@@ -584,14 +584,14 @@ test("the dialogue follows a fight, a rest, a death and an undo", () => {
   ]);
 });
 
-test("the dialogue shows the last five lines, oldest first", () => {
+test("the dialogue shows only the newest lines, oldest first", () => {
   const game = clearField(fresh());
   for (let i = 0; i < 12; i += 1) log(game, `line ${i}`);
 
   const shown = logLines(game);
   assert.equal(shown.length, LOG_LINES);
-  assert.equal(shown[0], Q("line 7"));
-  assert.equal(shown.at(-1), Q("line 11"));
+  assert.equal(shown[0], Q(`line ${12 - LOG_LINES}`), "the oldest visible line");
+  assert.equal(shown.at(-1), Q("line 11"), "the newest is last");
   assert.ok(game.log.length > LOG_LINES, "the history is longer than the view");
   assert.ok(game.log.length <= 40, "the history is bounded");
 
@@ -603,29 +603,30 @@ test("the text fades first, the > stays, then the > goes", () => {
   const game = clearField(fresh());
   const now = 5_000_000;
   game.log = [];
+
+  // Ages are written in terms of the timings, so retuning them keeps this true.
   log(game, "ancient", now - LOG_TTL_MS - LOG_GUTTER_MS - 1);
   log(game, "old", now - LOG_TTL_MS + 100);
-  log(game, "middle", now - 30_000);
   log(game, "fresh", now);
 
-  // The long-gone line is out of the box; the rest still have their text.
-  assert.deepEqual(visibleLog(game, now), ["old", "middle", "fresh"]);
+  // The long-gone line is out of the box; the other two still have their text.
+  assert.deepEqual(visibleLog(game, now), ["old", "fresh"]);
 
-  // 100 ms later the oldest text goes — the marker is left standing.
-  assert.deepEqual(visibleLog(game, now + 100), ["", "middle", "fresh"]);
-  assert.deepEqual(logLines(game, now + 100), [Q(""), Q("middle"), Q("fresh")]);
+  // 100 ms later the older text goes — its marker is left standing.
+  assert.deepEqual(visibleLog(game, now + 100), ["", "fresh"]);
+  assert.deepEqual(logLines(game, now + 100), [Q(""), Q("fresh")]);
 
-  // The empty marker lingers a further LOG_GUTTER_MS, then it goes as well.
-  assert.deepEqual(visibleLog(game, now + 100 + LOG_GUTTER_MS - 5), ["", "middle", "fresh"]);
+  // The marker lingers a further LOG_GUTTER_MS, then that line goes too.
+  assert.deepEqual(visibleLog(game, now + 100 + LOG_GUTTER_MS - 5), ["", "fresh"]);
   assert.deepEqual(
     visibleLog(game, now + 100 + LOG_GUTTER_MS + 5),
-    ["middle", "fresh"],
+    ["fresh"],
     "the caret line left, the rest are untouched",
   );
 
   // And eventually nothing is scheduled at all.
-  assert.deepEqual(visibleLog(game, now + LOG_TTL_MS + LOG_GUTTER_MS), []);
-  assert.equal(nextLogExpiry(game, now + LOG_TTL_MS + LOG_GUTTER_MS), null);
+  assert.deepEqual(visibleLog(game, now + LOG_TTL_MS + LOG_GUTTER_MS + 5), []);
+  assert.equal(nextLogExpiry(game, now + LOG_TTL_MS + LOG_GUTTER_MS + 5), null);
 });
 
 test("the next change is whichever comes first: a fade or a marker leaving", () => {
