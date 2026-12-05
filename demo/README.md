@@ -115,16 +115,19 @@ The panel is exactly the gif's; the field is a small game.
 ## The dialogue
 
 The field embed carries the dialogue: under `x: 8, y: 7, area:` come the last
-five things that happened, one `> ` quoted line each, so Discord draws a bar
-down their left side. It is live — every press can add to it:
+five things that happened, each prefixed with a literal `>` — the character
+itself, not Discord's blockquote (see below). It is live — every press can add
+to it:
 
 ```
 x: 8, y: 7, area:
-> You wake up on the field.
-> You lost 1 HP !
-> You slew a gnoll !
-> You lost 1 HP !
+>You wake up on the field.
+>You lost 1 HP !
+>You slew a gnoll !
+>You lost 1 HP !
 ```
+
+No space after the `>`: that is how the original bot typed it.
 
 | Event | Line |
 | --- | --- |
@@ -141,13 +144,29 @@ inert cell (5, 6, 7, the blank cells) says nothing either. The embed shows the
 last five lines oldest-first; the history behind it is capped at forty, so a
 long session cannot grow it without bound.
 
-**Lines leave on their own.** Each one lives `LOG_TTL_MS` (a minute) from the
-moment it was said, so they go one at a time rather than all at once, and the
-box shrinks back to the bare coordinate line. Nothing needs to be pressed for
-that to happen: after every render the bot arms a timer for the next expiry,
-then fetches the panel and edits it in place — re-arming for the one after
-that. A pending fade belongs to the panel it came from, so `/demo reset` and
-the idle prune clear it.
+**Lines leave in two stages, one at a time.** `LOG_TTL_MS` (a minute) after
+a line is said its *text* fades and the bare `>` is left standing;
+`LOG_GUTTER_MS` (fifteen seconds) later that empty marker goes too, and the
+box shrinks by a line. Each line carries its own timestamp, so this happens
+from the top down, never all at once:
+
+```
+>You lost 1 HP !        <- text gone after a minute
+>You slew a gnoll !
+>You lost 1 HP !
+```
+
+Nothing needs to be pressed: after every render the bot arms a timer for the
+next change (a fade or a marker leaving, whichever is sooner), then fetches the
+panel and edits it in place — re-arming for the one after that. A pending fade
+belongs to the panel it came from, so `/demo reset` and the idle prune clear
+it.
+
+**Why the `>` is not a blockquote.** A line that starts with `>` is markdown
+for a quote, and Discord would replace it with a grey bar down the side. The
+panel puts a zero-width space in front of the `>` (see `CARET` in `view.js`),
+which the parser does not treat as the start of a line, so what you get is the
+character and nothing else.
 
 The coordinates are part of that block rather than the embed footer: Discord
 pins a footer to the very bottom, so a footer would have put the dialogue

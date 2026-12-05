@@ -58,8 +58,11 @@ export const REGEN_STEPS = 12;
 /** How many lines the dialogue box shows (it keeps a longer history). */
 export const LOG_LINES = 5;
 
-/** How long a line stays on screen before it fades away. */
+/** How long the text of a line stays on screen before it fades. */
 export const LOG_TTL_MS = 60_000;
+
+/** How long the empty `>` marker is left behind after the text goes. */
+export const LOG_GUTTER_MS = 15_000;
 
 /** Unicode stand-ins used until the emojis are uploaded (or missing in a guild). */
 export const FALLBACK = {
@@ -203,32 +206,49 @@ export function log(game, line, at = Date.now()) {
   return game.log;
 }
 
-/** The lines still on screen, oldest first — at most `LOG_LINES` of them. */
+/**
+ * The lines still in the box, oldest first — at most `LOG_LINES` of them.
+ *
+ * Fading happens in two stages, so a line never vanishes all at once: after
+ * `LOG_TTL_MS` its text clears and the `>` marker is left standing, and
+ * `LOG_GUTTER_MS` later the empty marker goes too. An empty string means
+ * "the marker is still there, the text is gone".
+ *
+ * @param {object} game
+ * @param {number} [now]
+ * @returns {string[]}
+ */
 export function visibleLog(game, now = Date.now()) {
   return (game.log ?? [])
-    .filter((entry) => now - entry.at < LOG_TTL_MS)
+    .filter((entry) => now - entry.at < LOG_TTL_MS + LOG_GUTTER_MS)
     .slice(-LOG_LINES)
-    .map((entry) => entry.text);
+    .map((entry) => (now - entry.at < LOG_TTL_MS ? entry.text : ""));
 }
 
 /**
- * Milliseconds until the next line falls off the screen, or null when nothing
- * is due — that is how the panel knows when to redraw itself, so the dialogue
- * empties on its own without anybody pressing a button.
+ * Milliseconds until the next thing changes on screen — a text fading, or a
+ * marker leaving — or null when nothing is due. That is how the panel knows
+ * when to redraw itself, so the dialogue empties without anybody pressing a
+ * button.
  *
  * @param {object} game
  * @param {number} [now]
  * @returns {number|null}
  */
 export function nextLogExpiry(game, now = Date.now()) {
-  const shown = (game.log ?? [])
-    .filter((entry) => now - entry.at < LOG_TTL_MS)
-    .slice(-LOG_LINES);
-  if (shown.length === 0) return null;
-  return Math.max(0, shown[0].at + LOG_TTL_MS - now);
+  const shown = (game.log ?? []).slice(-LOG_LINES);
+  const due = [];
+
+  for (const entry of shown) {
+    const age = now - entry.at;
+    if (age < LOG_TTL_MS) due.push(LOG_TTL_MS - age);
+    else if (age < LOG_TTL_MS + LOG_GUTTER_MS) due.push(LOG_TTL_MS + LOG_GUTTER_MS - age);
+  }
+
+  return due.length > 0 ? Math.min(...due) : null;
 }
 
-/** A brand new game for one user. *//** A brand new game for one user. */
+/** A brand new game for one user. *//** A brand new game for one user. *//** A brand new game for one user. */
 export function createGame({ userId, name, seed = 20210826 }) {
   const { terrain, monsters } = generateWorld(seed);
 
