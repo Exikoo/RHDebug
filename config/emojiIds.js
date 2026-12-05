@@ -49,8 +49,7 @@ export const UI_EMOJI_IDS = {
   ui_market: "1570071477481373706",
   ui_trophy: "1570071478945194036",
   ui_ranks: "1570071479973060700",
-  // map row: gold counter (art is built, upload it to fill this in)
-  ui_gold: null,
+  ui_gold: "1578049144419917856",
 };
 
 export const PROFESSION_EMOJI_IDS = {
@@ -68,12 +67,11 @@ export const TILE_EMOJI_IDS = {
   tile_chest: "1570071492568555521",
 };
 
-/** Scenery and monsters for the demo field; art is built, IDs arrive on upload. */
 export const DEMO_EMOJI_IDS = {
   demo_grass_1: "1570071493302558752",
   demo_grass_2: "1570071494992859326",
-  demo_tree: null,
-  demo_monster: null,
+  demo_tree: "1578049145959358484",
+  demo_monster: "1578049147523698728",
   demo_player: "1570071495906959396",
   bar_hp: "1570071496997605582",
   bar_hp_empty: "1570071498834583582",

@@ -8,7 +8,6 @@
  */
 import { clientCanUseEmoji, emojiId } from "../config/emojiIds.js";
 
-
 /** Visible field, in tiles. Sixteen emojis fit an embed line comfortably. */
 export const VIEW = { width: 16, height: 7 };
 
@@ -37,10 +36,10 @@ export const VITALS = { maxHp: 10, maxMana: 6 };
  * cells are inert on purpose until they get their own job; `-1` steps back.
  */
 export const DIRECTIONS = {
-  "1": { dx: 0, dy: -1 },
-  "2": { dx: 0, dy: 1 },
-  "3": { dx: 1, dy: 0 },
-  "4": { dx: -1, dy: 0 },
+  1: { dx: 0, dy: -1 },
+  2: { dx: 0, dy: 1 },
+  3: { dx: 1, dy: 0 },
+  4: { dx: -1, dy: 0 },
 };
 
 /** Digits drawn on the pad with nothing behind them yet. */
@@ -56,10 +55,10 @@ export const MONSTER = { hp: 2, damage: 1 };
 export const REGEN_STEPS = 12;
 
 /** How many lines the dialogue box shows (it keeps a longer history). */
-export const LOG_LINES = 5;
+export const LOG_LINES = 4;
 
 /** How long a line stays on screen before it fades away. */
-export const LOG_TTL_MS = 60_000;
+export const LOG_TTL_MS = 3_000;
 
 /** Unicode stand-ins used until the emojis are uploaded (or missing in a guild). */
 export const FALLBACK = {
@@ -228,7 +227,7 @@ export function nextLogExpiry(game, now = Date.now()) {
   return Math.max(0, shown[0].at + LOG_TTL_MS - now);
 }
 
-/** A brand new game for one user. *//** A brand new game for one user. */
+/** A brand new game for one user. */ /** A brand new game for one user. */
 export function createGame({ userId, name, seed = 20210826 }) {
   const { terrain, monsters } = generateWorld(seed);
 
@@ -241,8 +240,14 @@ export function createGame({ userId, name, seed = 20210826 }) {
     // The window slides only when the player reaches its edge, so walking
     // is always visible on screen.
     camera: {
-      x: Math.min(Math.max(0, SPAWN.x - Math.floor(VIEW.width / 2)), WORLD.width - VIEW.width),
-      y: Math.min(Math.max(0, SPAWN.y - Math.floor(VIEW.height / 2)), WORLD.height - VIEW.height),
+      x: Math.min(
+        Math.max(0, SPAWN.x - Math.floor(VIEW.width / 2)),
+        WORLD.width - VIEW.width,
+      ),
+      y: Math.min(
+        Math.max(0, SPAWN.y - Math.floor(VIEW.height / 2)),
+        WORLD.height - VIEW.height,
+      ),
     },
     steps: 0,
     hp: VITALS.maxHp,
@@ -359,8 +364,14 @@ export function respawn(game) {
   game.history = [];
   game.steps = 0;
   game.camera = {
-    x: Math.min(Math.max(0, SPAWN.x - Math.floor(VIEW.width / 2)), WORLD.width - VIEW.width),
-    y: Math.min(Math.max(0, SPAWN.y - Math.floor(VIEW.height / 2)), WORLD.height - VIEW.height),
+    x: Math.min(
+      Math.max(0, SPAWN.x - Math.floor(VIEW.width / 2)),
+      WORLD.width - VIEW.width,
+    ),
+    y: Math.min(
+      Math.max(0, SPAWN.y - Math.floor(VIEW.height / 2)),
+      WORLD.height - VIEW.height,
+    ),
   };
 }
 
