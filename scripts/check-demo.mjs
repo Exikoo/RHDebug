@@ -14,6 +14,7 @@ import {
   scheduleLogRefresh,
 } from "../demo/handler.js";
 import { DEMO_COMMAND, registerDemoCommand } from "../demo/register.js";
+import { checkPanel } from "../demo/selfcheck.js";
 import { gameFor, resetGames, pruneGames, IDLE_MS } from "../demo/store.js";
 import { coordinateLine, fieldEmbed, logLines, PAD_IDS, renderPanel, STARTING_VITALS } from "../demo/view.js";
 import {
@@ -796,6 +797,35 @@ test("registering /demo copes with whatever the client gives us", async () => {
   const six = await registerDemoCommand(broken, { guildId: "", log: quiet });
   assert.equal(six.ok, false);
   assert.match(six.reason, /Missing Access/);
+});
+
+section("startup");
+test("a half-updated checkout is caught before Discord is involved", () => {
+  const healthy = checkPanel({ createGame: createGame, renderPanel });
+  assert.deepEqual(healthy, { ok: true }, "the real modules draw a panel");
+
+  const broken = checkPanel({
+    createGame: () => ({}),
+    renderPanel: () => {
+      throw new ReferenceError("LOG_GUTTER_MS is not defined");
+    },
+  });
+  assert.equal(broken.ok, false);
+  assert.match(broken.reason, /LOG_GUTTER_MS is not defined/);
+
+  const noButtons = checkPanel({
+    createGame: () => ({}),
+    renderPanel: () => ({ embeds: renderPanel(fresh()).embeds, components: [] }),
+  });
+  assert.equal(noButtons.ok, false);
+  assert.match(noButtons.reason, /no buttons/);
+
+  const missingField = checkPanel({
+    createGame: () => ({}),
+    renderPanel: () => ({ embeds: [renderPanel(fresh()).embeds[0]], components: [] }),
+  });
+  assert.equal(missingField.ok, false);
+  assert.match(missingField.reason, /expected 2/);
 });
 
 section("state");

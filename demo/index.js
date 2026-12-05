@@ -11,12 +11,26 @@ import { Client, Events, GatewayIntentBits, version as libraryVersion } from "di
 import "dotenv/config";
 
 import { handleInteraction, openPanel } from "./handler.js";
+import { checkPanel } from "./selfcheck.js";
+import { createGame } from "./world.js";
+import { renderPanel } from "./view.js";
 import { registerDemoCommand } from "./register.js";
 import { loadApplicationEmojis } from "../utils/emojiCheck.js";
 import { pendingEmojis } from "../config/emojiIds.js";
 import { pruneGames } from "./store.js";
 
 const PREFIX = "!demo";
+
+// Before Discord, before the gateway: can these files draw a panel at all?
+const selfCheck = checkPanel({ createGame, renderPanel });
+if (!selfCheck.ok) {
+  console.error(`✗ The demo could not draw a panel: ${selfCheck.reason}`);
+  console.error(
+    "  The files in demo/ are probably from different commits — one was updated without the others.\n" +
+      "  Fix it with:  git pull      (or: git checkout -- demo/ )",
+  );
+  process.exit(1);
+}
 
 const client = new Client({
   intents: [
