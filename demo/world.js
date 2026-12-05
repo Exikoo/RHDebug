@@ -202,18 +202,30 @@ export function log(game, line, at = Date.now()) {
   return game.log;
 }
 
-/** The lines still on screen, oldest first — at most `LOG_LINES` of them. */
+/**
+ * The lines still in the box, oldest first — at most `LOG_LINES` of them.
+ *
+ * Fading happens in two stages, so a line never vanishes all at once: after
+ * `LOG_TTL_MS` its text clears and the `>` marker is left standing, and
+ * `LOG_GUTTER_MS` later the empty marker goes too. An empty string means
+ * "the marker is still there, the text is gone".
+ *
+ * @param {object} game
+ * @param {number} [now]
+ * @returns {string[]}
+ */
 export function visibleLog(game, now = Date.now()) {
   return (game.log ?? [])
-    .filter((entry) => now - entry.at < LOG_TTL_MS)
+    .filter((entry) => now - entry.at < LOG_TTL_MS + LOG_GUTTER_MS)
     .slice(-LOG_LINES)
-    .map((entry) => entry.text);
+    .map((entry) => (now - entry.at < LOG_TTL_MS ? entry.text : ""));
 }
 
 /**
- * Milliseconds until the next line falls off the screen, or null when nothing
- * is due — that is how the panel knows when to redraw itself, so the dialogue
- * empties on its own without anybody pressing a button.
+ * Milliseconds until the next thing changes on screen — a text fading, or a
+ * marker leaving — or null when nothing is due. That is how the panel knows
+ * when to redraw itself, so the dialogue empties without anybody pressing a
+ * button.
  *
  * @param {object} game
  * @param {number} [now]

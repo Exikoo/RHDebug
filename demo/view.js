@@ -76,16 +76,23 @@ export function coordinateLine(game) {
 }
 
 /**
- * The dialogue: the last few things that happened, one quoted line each.
- * These live in the *field* embed, under the coordinate line — a blockquote
- * line, which Discord draws with a bar down its left side, like the original
- * bot's log. Lines leave on their own once they are a minute old.
+ * A literal `>` at the start of the line, the way the original bot typed it —
+ * *not* Discord's blockquote. A zero-width space in front keeps the markdown
+ * parser from turning `>` into a quote bar, so what you see is the character
+ * itself and no styling around it.
+ */
+const CARET = "\u200B>";
+
+/**
+ * The dialogue: the last few things that happened, one `>` line each, sitting
+ * in the *field* embed under the coordinate line. The text fades a minute
+ * after it was said; the `>` stays a little longer, then goes too.
  *
  * @param {object} game
  * @returns {string[]}
  */
 export function logLines(game, now = Date.now()) {
-  return visibleLog(game, now).map((line) => `> ${line}`);
+  return visibleLog(game, now).map((line) => (line ? `${CARET}${line}` : CARET));
 }
 
 /**
